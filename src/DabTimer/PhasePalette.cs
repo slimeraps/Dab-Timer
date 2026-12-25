@@ -25,8 +25,7 @@ namespace DabTimer
         public readonly LinearGradientBrush Ring = new LinearGradientBrush(Colors.White, Colors.White,
             new Point(.16, .86), new Point(.84, .14));
 
-        private Palette idle, from, goal;
-        private bool initialized;
+        private Palette starting, from, goal;
         private long started;
         public bool Fading { get; private set; }
 
@@ -34,7 +33,7 @@ namespace DabTimer
         {
             // Old black backgrounds could migrate to an invisible black-on-black ring.
             if (Dark(left) && Dark(right)) left = right = Colors.White;
-            idle = new Palette(Colors.White, left, right);
+            starting = new Palette(Colors.White, left, right);
         }
 
         private static bool Dark(Color c)
@@ -42,19 +41,20 @@ namespace DabTimer
             return c.R < 12 && c.G < 12 && c.B < 12;
         }
 
+        // Prepare the next lead-in immediately while the face is hidden.
+        public void Reset()
+        {
+            Fading = false;
+            goal = starting;
+            Paint(goal);
+        }
+
         public void Select(Color? phase, long now)
         {
-            Palette target = phase.HasValue ? new Palette(phase.Value, phase.Value, phase.Value) : idle;
-            if (!initialized)
-            {
-                initialized = true;
-                goal = target;
-                Paint(goal);
-                return;
-            }
+            Palette target = phase.HasValue ? new Palette(phase.Value, phase.Value, phase.Value) : starting;
             if (target.Ink == goal.Ink && target.Left == goal.Left && target.Right == goal.Right) return;
 
-            // If reset or a new session interrupts a fade, start from what is actually on screen.
+            // Continue from the visible colors if a new phase interrupts a fade.
             from = new Palette(Ink.Color, Ring.GradientStops[0].Color, Ring.GradientStops[1].Color);
             goal = target;
             started = now;

@@ -101,7 +101,7 @@ namespace DabTimer
             SetupColors("B");
             SetupAudio();
             dial = new Dial(Find<Canvas>("Orbit"), palette);
-            foreach (string name in new[] { "State", "Digits", "BigPhase", "Subline" })
+            foreach (string name in new[] { "State", "Digits", "BigPhase" })
                 Label(name).Foreground = palette.Ink;
             Find<Ellipse>("StateDot").Fill = palette.Ink;
             var glow = Find<CheckBox>("RingGlow");
@@ -254,9 +254,8 @@ namespace DabTimer
             palette.Advance(now);
             bool post = engine.Phase == Stage.Drop || engine.Phase == Stage.Dab;
             dial.SetProgress(post ? engine.PhaseProgress : engine.Progress);
-            string digits = Clock(engine.SecondsLeft);
+            string digits = engine.Phase == Stage.Idle || post ? String.Empty : Clock(engine.SecondsLeft);
             if (Label("Digits").Text != digits) Label("Digits").Text = digits;
-            if (post) Label("Subline").Text = digits + " remaining";
             string stateKey = engine.Phase.ToString() + engine.Paused + engine.Preview;
             if (lastState != stateKey)
             {
@@ -278,21 +277,20 @@ namespace DabTimer
         {
             lastState = stateKey;
             int index = (int)engine.Phase - (int)Stage.Heat;
-            Color? target = null; // Only the idle face uses the custom gradient.
-            if (engine.Phase != Stage.Idle)
-                target = index >= 0 && index < ColorsForRows.Length ?
-                    Brush(ColorsForRows[index]).Color : Colors.White;
-            palette.Select(target, now);
-            string state = engine.Phase == Stage.Idle ? "Ready" :
+            // Keep the capture area black without hiding the controls or changing the crop.
+            bool idle = engine.Phase == Stage.Idle;
+            Find<Grid>("Face").Visibility = idle ? Visibility.Hidden : Visibility.Visible;
+            if (idle) palette.Reset();
+            else if (engine.Phase == Stage.Starting) palette.Select(null, now);
+            else palette.Select(engine.Phase == Stage.Complete ? Colors.White : Brush(ColorsForRows[index]).Color, now);
+            string state = idle || post ? String.Empty :
+                engine.Paused ? "Paused" :
                 engine.Phase == Stage.Starting ? "Starting" :
-                engine.Phase == Stage.Complete ? "Complete" : Names[index];
-            Label("State").Text = (engine.Paused ? "Paused" : post ? "After countdown" : state).ToUpperInvariant();
-            Label("Digits").Visibility = post ? Visibility.Collapsed : Visibility.Visible;
+                engine.Phase == Stage.Complete ? (engine.Preview ? "Test complete" : "Complete") : Names[index];
+            Label("State").Text = state.ToUpperInvariant();
+            Find<StackPanel>("CountdownReadout").Visibility = post ? Visibility.Collapsed : Visibility.Visible;
             Find<Viewbox>("Takeover").Visibility = post ? Visibility.Visible : Visibility.Collapsed;
-            Label("BigPhase").Text = state.ToUpperInvariant();
-            if (!post) Label("Subline").Text = engine.Paused ? state : engine.Phase == Stage.Complete ?
-                (engine.Preview ? "Test finished" : "Session finished") :
-                Active ? "Time remaining" : "Total countdown";
+            Label("BigPhase").Text = post ? Names[index].ToUpperInvariant() : String.Empty;
             bool pause = Active && !engine.Paused;
             Label("PrimaryText").Text = pause ? "Pause" : Active ? "Resume" :
                 engine.Phase == Stage.Complete && !engine.Preview ? "Start again" : "Start timer";

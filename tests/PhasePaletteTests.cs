@@ -116,7 +116,7 @@ namespace DabTimer
             Window window = null;
             try
             {
-                // A previous black background can migrate into both idle color fields.
+                // A previous black background can migrate into both starting color fields.
                 new Settings { DrawerOpen = open, Muted = true, RingGlow = false, ColorA = "#000000", ColorB = "#000000" }.Save(root);
                 long now = 0;
                 var timer = new TimerEngine(() => now);
@@ -124,14 +124,17 @@ namespace DabTimer
                 window = app.Window;
                 var surface = (FrameworkElement)window.FindName("Surface");
                 var toggle = (CheckBox)window.FindName("RingGlow");
-                CheckDial(Render(surface), crop, 0, Stage.Idle, Colors.White, false);
-                toggle.IsChecked = true;
-                toggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-                CheckDial(Render(surface), crop, 0, Stage.Idle, Colors.White, true);
-                Stage[] stages = { Stage.Heat, Stage.Cooling, Stage.Ready, Stage.Drop, Stage.Dab };
-                string[] hues = { "#FF6118", "#90DFFF", "#FFA6C9", "#FFA6C9", "#90DFFF" };
                 timer.StartPreview();
                 app.Refresh();
+                CheckDial(Render(surface), crop, 0, Stage.Starting, Colors.White, false);
+                toggle.IsChecked = true;
+                toggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                CheckDial(Render(surface), crop, 0, Stage.Starting, Colors.White, true);
+                Stage[] stages = { Stage.Heat, Stage.Cooling, Stage.Ready, Stage.Drop, Stage.Dab };
+                string[] hues = { "#FF6118", "#90DFFF", "#FFE9A6", "#FFA6C9", "#90DFFF" };
+                var summary = (TextBlock)window.FindName("ReadySummary");
+                if (((SolidColorBrush)summary.Foreground).Color != (Color)ColorConverter.ConvertFromString(hues[2]))
+                    throw new Exception("Get ready editor color does not match the dial.");
                 for (int i = 0; i < stages.Length; i++)
                 {
                     now = 1000 + i * 2000;
@@ -142,7 +145,25 @@ namespace DabTimer
                     var color = (Color)ColorConverter.ConvertFromString(hues[i]);
                     var pixels = Render(surface);
                     CheckDial(pixels, crop, i < 3 ? timer.Progress : timer.PhaseProgress, timer.Phase, color, true);
-                    CheckText(window, surface, "State", pixels, color, timer.Phase);
+                    var countdown = (StackPanel)window.FindName("CountdownReadout");
+                    if (i < 3)
+                    {
+                        if (countdown.Visibility != Visibility.Visible) throw new Exception("Missing countdown");
+                        CheckText(window, surface, "State", pixels, color, timer.Phase);
+                    }
+                    else
+                    {
+                        var title = (TextBlock)window.FindName("BigPhase");
+                        if (countdown.Visibility != Visibility.Collapsed ||
+                            ((TextBlock)window.FindName("State")).Text != "" ||
+                            ((TextBlock)window.FindName("Digits")).Text != "" ||
+                            title.Text != (i == 3 ? "DROP DAB" : "DAB TIME"))
+                            throw new Exception("Expected only the phase name in " + timer.Phase);
+                        Rect box = title.TransformToAncestor(surface).TransformBounds(new Rect(title.RenderSize));
+                        if (Math.Abs(box.Top + box.Height / 2 - (crop.Y + crop.Height / 2)) > 1 ||
+                            Math.Abs(box.Left + box.Width / 2 - (crop.X + crop.Width / 2)) > 1)
+                            throw new Exception("Phase name off-center in " + timer.Phase);
+                    }
                     CheckText(window, surface, i < 3 ? "Digits" : "BigPhase", pixels, color, timer.Phase);
                 }
                 toggle.IsChecked = false;

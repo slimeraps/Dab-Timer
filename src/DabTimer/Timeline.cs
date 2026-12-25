@@ -10,8 +10,8 @@ namespace DabTimer
     internal sealed partial class Dashboard
     {
         private static readonly string[] Names = { "Heat", "Cooling", "Get ready", "Drop dab", "Dab time" };
-        // Original 1.2 foreground colors. Get Ready and Drop Dab share pink.
-        private static readonly string[] ColorsForRows = { "#FF6118", "#90DFFF", "#FFA6C9", "#FFA6C9", "#90DFFF" };
+        private const string ReadyColor = "#FFE9A6";
+        private static readonly string[] ColorsForRows = { "#FF6118", "#90DFFF", ReadyColor, "#FFA6C9", "#90DFFF" };
         private static readonly string[] Symbols = {
             "M11,2 C11,7 5,8 5,14 A7,7 0 1 0 19,14 C19,10 17,8 16,7 Q16,10 14,11 Q15,6 11,2Z M10,20 Q8,17 12,13 Q16,17 14,20",
             "M12,2 V22 M3.3,7 L20.7,17 M3.3,17 L20.7,7 M9,4 L12,7 15,4 M9,20 L12,17 15,20 M4,10 L7.5,9.5 7,6 M17,6 L16.5,9.5 20,10 M4,14 L7.5,14.5 7,18 M17,18 L16.5,14.5 20,14",
@@ -128,6 +128,7 @@ namespace DabTimer
 
         private void SetupDurations()
         {
+            Label("ReadySummary").Foreground = Brush(ReadyColor);
             Find<TextBox>("CoolingSeconds").TextChanged += delegate
             {
                 int cooling;

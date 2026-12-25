@@ -5,8 +5,8 @@ using System.Windows;
 
 [assembly: AssemblyTitle("WAV WRLD Dab Timer")]
 [assembly: AssemblyProduct("Dab Timer")]
-[assembly: AssemblyVersion("2.1.0.0")]
-[assembly: AssemblyFileVersion("2.1.0.0")]
+[assembly: AssemblyVersion("2.2.0.0")]
+[assembly: AssemblyFileVersion("2.2.0.0")]
 
 namespace DabTimer
 {

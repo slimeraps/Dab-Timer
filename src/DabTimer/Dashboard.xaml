@@ -118,23 +118,22 @@
         </Grid>
       </Border>
       <Grid Grid.Row="1" ClipToBounds="True" Background="Black">
-        <Grid x:Name="Face" Width="508" Height="410" HorizontalAlignment="Left" VerticalAlignment="Top"
+        <Grid x:Name="Face" Visibility="Hidden" Width="508" Height="410" HorizontalAlignment="Left" VerticalAlignment="Top"
               RenderTransformOrigin="0.5,0.5" IsHitTestVisible="False">
           <Canvas x:Name="Orbit" Width="508" Height="410" VerticalAlignment="Top" IsHitTestVisible="False"/>
-          <StackPanel x:Name="Readout" VerticalAlignment="Top" Margin="0,133,0,0" HorizontalAlignment="Center">
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-              <Ellipse x:Name="StateDot" Fill="{StaticResource Accent}" Width="7" Height="7" Margin="0,2,9,0"/>
-              <TextBlock x:Name="State" Text="READY" Foreground="{StaticResource Accent}" FontWeight="Bold" FontSize="15"/>
-            </StackPanel>
-            <Grid Height="107" Width="265">
-              <TextBlock x:Name="Digits" Text="01:30" FontFamily="Bahnschrift SemiCondensed, Segoe UI" FontWeight="SemiBold"
+          <Grid x:Name="Readout" Width="265" VerticalAlignment="Center" HorizontalAlignment="Center">
+            <StackPanel x:Name="CountdownReadout">
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                <Ellipse x:Name="StateDot" Fill="{StaticResource Accent}" Width="8" Height="8" Margin="0,2,10,0"/>
+                <TextBlock x:Name="State" Foreground="{StaticResource Accent}" FontWeight="Bold" FontSize="20"/>
+              </StackPanel>
+              <TextBlock x:Name="Digits" FontFamily="Bahnschrift SemiCondensed, Segoe UI" FontWeight="SemiBold"
                          FontSize="94" Typography.NumeralAlignment="Tabular" TextAlignment="Center"/>
-              <Viewbox x:Name="Takeover" Margin="14,0" MaxHeight="85" Visibility="Collapsed">
-                <TextBlock x:Name="BigPhase" FontFamily="Bahnschrift SemiCondensed, Segoe UI" FontWeight="Bold" FontSize="56"/>
-              </Viewbox>
-            </Grid>
-            <TextBlock x:Name="Subline" Text="Total countdown" FontSize="14" Foreground="#A2AFBF" HorizontalAlignment="Center"/>
-          </StackPanel>
+            </StackPanel>
+            <Viewbox x:Name="Takeover" Margin="14,0" MaxHeight="85" Visibility="Collapsed">
+              <TextBlock x:Name="BigPhase" FontFamily="Bahnschrift SemiCondensed, Segoe UI" FontWeight="Bold" FontSize="56"/>
+            </Viewbox>
+          </Grid>
         </Grid>
         <Grid x:Name="Commands" Width="508" HorizontalAlignment="Left" Margin="0,408,0,0">
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Top">
@@ -170,7 +169,7 @@
                   </Button>
                 </Grid>
                 <StackPanel x:Name="MainRows"/>
-                <TextBlock Text="After countdown" FontSize="16" FontWeight="SemiBold" Margin="0,13,0,10"/>
+                <Border Height="1" Background="{StaticResource Stroke}" Margin="0,12,0,18"/>
                 <StackPanel x:Name="PostRows"/>
               </StackPanel>
               <Border VerticalAlignment="Bottom" BorderBrush="{StaticResource Stroke}" BorderThickness="0,1,0,0" Height="44" Padding="1,10,1,0">
@@ -297,9 +296,9 @@
                 </UniformGrid>
                 <Grid Margin="0,8,0,0">
                   <TextBlock Text="Get ready uses the last 20% of cooling" FontSize="13" Foreground="{StaticResource Muted}"/>
-                  <TextBlock x:Name="ReadySummary" HorizontalAlignment="Right" FontWeight="SemiBold" Foreground="#FFA6C9"/>
+                  <TextBlock x:Name="ReadySummary" HorizontalAlignment="Right" FontWeight="SemiBold"/>
                 </Grid>
-                <TextBlock Text="After countdown" FontSize="16" FontWeight="SemiBold" Margin="0,18,0,8"/>
+                <Border Height="1" Background="{StaticResource Stroke}" Margin="0,18,0,18"/>
                 <UniformGrid Rows="1">
                   <StackPanel Margin="0,0,8,0">
                     <TextBlock Text="Drop dab (seconds)" Foreground="#BDCAD9" Margin="0,0,0,5"/>
@@ -310,7 +309,7 @@
                     <TextBox x:Name="DabSeconds" MaxLength="3" AutomationProperties.Name="Dab time duration in seconds" ToolTip="1 to 300 seconds"/>
                   </StackPanel>
                 </UniformGrid>
-                <TextBlock Text="Idle ring gradient" FontSize="16" FontWeight="SemiBold" Margin="0,18,0,10"/>
+                <TextBlock Text="Starting ring gradient" FontSize="16" FontWeight="SemiBold" Margin="0,18,0,10"/>
                 <Grid>
                   <Button x:Name="SwatchA" Width="33" Height="33" HorizontalAlignment="Left" ToolTip="Pick first color" AutomationProperties.Name="First color"/>
                   <TextBox x:Name="ColorA" HorizontalAlignment="Left" Width="117" Margin="42,0,0,0" MaxLength="7" AutomationProperties.Name="First hex color"/>

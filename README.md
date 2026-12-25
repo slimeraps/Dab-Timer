@@ -1,15 +1,17 @@
-# WAV WRLD Dab Timer 2.1.0
+# WAV WRLD Dab Timer 2.2.0
 
 A small offline Windows timer with a countdown dial, a five-phase timeline and three independent sound cues. Built in C# with WPF for Windows 10 and 11 x64 with .NET Framework 4.8.
 
 ## Download
 
-- [Windows installer](https://github.com/slimeraps/Dab-Timer/releases/download/2.1.0/DabTimerSetup-2.1.0.exe) — Close Dab Timer before installing or upgrading. Setup installs for the current user in `%LOCALAPPDATA%\Programs\Dab Timer`, creates shortcuts and registers an uninstaller.
-- [Portable ZIP](https://github.com/slimeraps/Dab-Timer/releases/download/2.1.0/DabTimer-2.1.0-win-x64.zip) — Extract the archive and run `Dab Timer.exe` directly.
+- [Windows installer](https://github.com/slimeraps/Dab-Timer/releases/download/2.2.0/DabTimerSetup-2.2.0.exe) — Close Dab Timer before installing or upgrading. Setup installs for the current user in `%LOCALAPPDATA%\Programs\Dab Timer`, creates shortcuts and registers an uninstaller.
+- [Portable ZIP](https://github.com/slimeraps/Dab-Timer/releases/download/2.2.0/DabTimer-2.2.0-win-x64.zip) — Extract the archive and run `Dab Timer.exe` directly.
 
-Both builds are unsigned. The [standalone executable](dist/Dab%20Timer.exe) and [installer](release/DabTimerSetup-2.1.0.exe) are also available in this repository.
+Both builds are unsigned. The [standalone executable](dist/Dab%20Timer.exe) and [installer](release/DabTimerSetup-2.2.0.exe) are also available in this repository.
 
 ## Controls
+
+The timer area stays solid black until you press **Start timer**, Space or F8. Reset, R and cancelling a test return it to black. Start and Reset remain outside the OBS crop.
 
 Press **F8** with the window focused or click **Test cycle**. A one-second lead-in and two seconds per phase let you check all five states and all three alert selections in 11 seconds. The readout moves through your configured times at an accelerated rate. Press F8 again to cancel. A test never replaces a running session or closes the app. Longer previews can be cut short by the next alert.
 
@@ -20,7 +22,7 @@ Press **F8** with the window focused or click **Test cycle**. A one-second lead-
 | F8 | Start or cancel a test cycle |
 | Pin | Keep the window above others |
 | Drawer icon beside Test cycle | Show or hide Timeline and Sounds. The drawer starts closed and remembers your choice |
-| Timeline → Edit | Set Heat, Cooling, Drop dab, Dab time and the idle gradient while stopped |
+| Timeline → Edit | Set Heat, Cooling, Drop dab, Dab time and the starting ring gradient while stopped |
 | Close after session | Fade the window to black during the last four seconds of Dab time and close after the final cue. Off by default |
 
 Drag the title bar to move the window. In the editor, press Enter to apply or Escape to cancel.
@@ -40,7 +42,7 @@ Close the drawer for the largest centered dial. Start and Reset stay below the c
 
 ## Timeline
 
-After a one-second lead-in, Heat and Cooling make up the countdown. The default is 30 seconds of Heat and 60 seconds of Cooling. Get ready occupies the last 20% of Cooling, so a 37-second Cooling setting includes 7.4 seconds of Get ready. Drop dab and Dab time run separately after the countdown reaches zero.
+After a one-second lead-in, Heat and Cooling make up the countdown. The default is 30 seconds of Heat and 60 seconds of Cooling. Get ready occupies the last 20% of Cooling, so a 37-second Cooling setting includes 7.4 seconds of Get ready. The phase label above the digits turns pastel yellow for Get ready. At zero, the digits give way to a single centered phase name, first Drop dab in pink and then Dab time in blue.
 
 Enter whole seconds from 1 to 600 for Cooling and 1 to 300 for the other three settings. Saved 2.0.1 Cooling and Get ready durations are added once to preserve the countdown length.
 
@@ -59,7 +61,7 @@ Enter whole seconds from 1 to 600 for Cooling and 1 to 300 for the other three s
 - Each import can be up to 16 MiB. Playback uses Windows media codecs and is capped at 30 seconds. A new cue replaces the previous one. Pause, reset and exit stop active playback.
 - Volume and mute affect only this app. Missing or unplayable custom sounds fall back to Signal with a visible message.
 - A local copy lives in `%APPDATA%\DabTimer\sounds-v2`. The original file can move. To remove an imported sound, switch its alerts to other sounds, close the app and remove its `custom-` file from that folder.
-- Settings are stored in `%APPDATA%\DabTimer\settings-v2.txt`. The first launch can read volume and colors from v1's `settings.txt` without modifying it. The old gradient colors the idle dial. Uninstalling keeps settings and sounds.
+- Settings are stored in `%APPDATA%\DabTimer\settings-v2.txt`. The first launch can read volume and colors from v1's `settings.txt` without modifying it. The saved gradient colors the ring during the one-second lead-in. Uninstalling keeps settings and sounds.
 
 ## Build and verify
 
