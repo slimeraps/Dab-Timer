@@ -22,7 +22,7 @@ Push-Location -LiteralPath $PSScriptRoot
 try {
     [void][System.IO.Directory]::CreateDirectory((Join-Path $PSScriptRoot 'bin'))
     $app = 'bin\Dab Timer.exe'
-    $setup = 'bin\DabTimerSetup-2.0.exe'
+    $setup = 'bin\DabTimerSetup-2.0.1.exe'
     $appOptions = @(
         '/win32icon:assets\app.ico'
         '/resource:assets\app.ico,DabTimer.app.ico'

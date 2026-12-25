@@ -109,7 +109,7 @@
       </Border>
       <Grid Grid.Row="1">
         <Grid.ColumnDefinitions><ColumnDefinition Width="508"/><ColumnDefinition/></Grid.ColumnDefinitions>
-        <Grid ClipToBounds="True" Background="#0B0F14">
+        <Grid ClipToBounds="True" Background="#000000">
           <Canvas x:Name="Orbit" Width="508" Height="410" VerticalAlignment="Top" IsHitTestVisible="False"/>
           <StackPanel x:Name="Readout" VerticalAlignment="Top" Margin="0,133,0,0" HorizontalAlignment="Center">
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">

@@ -1,4 +1,4 @@
-# WAV WRLD Dab Timer 2.0
+# WAV WRLD Dab Timer 2.0.1
 
 A small offline Windows timer with a countdown dial, a five-phase timeline and three independent sound cues. Built in C# with WPF for Windows 10 and 11 x64 with .NET Framework 4.8.
 
@@ -6,7 +6,7 @@ A small offline Windows timer with a countdown dial, a five-phase timeline and t
 
 ## Try it
 
-Run [Dab Timer.exe](dist/Dab%20Timer.exe) directly or close any previous version and run [DabTimerSetup-2.0.exe](release/DabTimerSetup-2.0.exe). Setup installs for the current user in `%LOCALAPPDATA%\Programs\Dab Timer`, creates shortcuts, and registers an uninstaller. Installing is optional. These builds are unsigned.
+Run [Dab Timer.exe](dist/Dab%20Timer.exe) directly or close any previous version and run [DabTimerSetup-2.0.1.exe](release/DabTimerSetup-2.0.1.exe). Setup installs for the current user in `%LOCALAPPDATA%\Programs\Dab Timer`, creates shortcuts, and registers an uninstaller. Installing is optional. These builds are unsigned.
 
 Press **F8** with the window focused or click **Test cycle**. A one-second lead-in and two seconds per phase let you check all five states and all three alert selections in 11 seconds. The readout moves through your configured times at an accelerated rate. Press F8 again to cancel. A test never replaces a running session or closes the app. Longer previews can be cut short by the next alert.
 
@@ -20,6 +20,10 @@ Press **F8** with the window focused or click **Test cycle**. A one-second lead-
 | Close after session | Exit after the final sound finishes. Off by default |
 
 Drag the title bar to move the window. In the editor, press Enter to apply or Escape to cancel.
+
+## OBS capture
+
+The area inside and around the dial is solid black (`#000000`) in every phase. Dial colors affect only the ring and marker. For an 896 × 584 capture, crop 74 px from the left, 89 px from the top, 462 px from the right and 135 px from the bottom. This leaves a centered 360 × 360 timer. Scale the margins proportionally for a larger or smaller source. Use F8 to check the overlay through the full cycle.
 
 ## Timeline
 
@@ -54,7 +58,7 @@ Run from the repository root in PowerShell on 64-bit Windows. The build uses the
 
 The command compiles the app, runs timer, audio, settings and WPF integration tests, builds the installer, and verifies that its embedded app matches the executable byte for byte. The tests use isolated temporary directories, do not install the app, and do not play audible alerts. Set `DAB_TEST_IMAGES` to a directory to render the UI states during tests.
 
-Outputs are `bin\Dab Timer.exe` and `bin\DabTimerSetup-2.0.exe`. Copy verified outputs to the corresponding dist and release paths when preparing a version. Earlier versions remain in [release](release/).
+Outputs are `bin\Dab Timer.exe` and `bin\DabTimerSetup-2.0.1.exe`. Copy verified outputs to the corresponding dist and release paths when preparing a version. Earlier versions remain in [release](release/).
 
 ### Implementation
 

@@ -6,7 +6,7 @@ using System.Windows.Shapes;
 
 namespace DabTimer
 {
-    // Static face and wave contours are rebuilt only when the palette changes.
+    // Static dial marks are rebuilt only when the palette changes.
     internal sealed class Dial
     {
         private readonly Canvas canvas;
@@ -31,13 +31,6 @@ namespace DabTimer
             return new Point(center.X + radius * Math.Sin(angle), center.Y - radius * Math.Cos(angle));
         }
 
-        private void Circle(double r, Brush fill, Brush border, double thickness)
-        {
-            var shape = new Ellipse { Height = r * 2, Width = r * 2, Fill = fill,
-                Stroke = border, StrokeThickness = thickness };
-            Add(shape, center.X - r, center.Y - r);
-        }
-
         private static Brush WithAlpha(Color color, byte alpha)
         {
             return new SolidColorBrush(Color.FromArgb(alpha, color.R, color.G, color.B));
@@ -52,34 +45,10 @@ namespace DabTimer
             gradient.StartPoint = new Point(132, 335);
             gradient.EndPoint = new Point(375, 74);
 
-            var haze = new RadialGradientBrush();
-            haze.GradientStops.Add(new GradientStop(Color.FromArgb(56, a.R, a.G, a.B), 0.45));
-            haze.GradientStops.Add(new GradientStop(Color.FromArgb(26, b.R, b.G, b.B), 0.64));
-            haze.GradientStops.Add(new GradientStop(Colors.Transparent, 1));
-            Circle(254, haze, null, 0);
-
-            for (int n = 0; n < 29; ++n)
-            {
-                var curve = new StreamGeometry();
-                using (var g = curve.Open())
-                {
-                    double t = n / 28.0;
-                    g.BeginFigure(new Point(-5, 181 + t * 83), false, false);
-                    g.BezierTo(new Point(52, 285 - 94 * t), new Point(38, 79 + t * 90),
-                        new Point(153, 226 + t * 19), true, true);
-                    g.LineTo(new Point(351, 231 - t * 57), true, true);
-                    g.BezierTo(new Point(451, 81 + t * 15), new Point(421, 324 - t * 89),
-                        new Point(517, 230 - t * 82), true, true);
-                }
-                curve.Freeze();
-                Add(new Path { Data = curve, Stroke = gradient, StrokeThickness = 0.8, Opacity = .13 + .13 * Math.Sin(n * .12) }, 0, 0);
-            }
-
-            Circle(172, new SolidColorBrush(Color.FromRgb(13, 20, 28)), WithAlpha(b, 38), 1);
-            Circle(167, null, WithAlpha(a, 19), 9);
-            Circle(166, null, new SolidColorBrush(Color.FromRgb(40, 52, 64)), 8);
-            var face = new LinearGradientBrush(Color.FromRgb(18, 28, 38), Color.FromRgb(12, 16, 23), 80);
-            Circle(156, face, null, 0);
+            // Draw only the timer over the solid black OBS key. No face fill, glow or artwork.
+            var track = new Ellipse { Width = 332, Height = 332, StrokeThickness = 8,
+                Stroke = new SolidColorBrush(Color.FromRgb(40, 52, 64)) };
+            Add(track, center.X - 166, center.Y - 166);
             for (int i = 0; i < 120; i++)
             {
                 var outer = Polar(146, i / 120.0);

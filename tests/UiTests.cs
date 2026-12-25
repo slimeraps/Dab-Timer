@@ -17,6 +17,37 @@ namespace DabTimer
             if (!ok) throw new Exception("UI: " + context);
         }
 
+        // The 360 px OBS crop is centered on the dial at (254,269) at 96 dpi.
+        // Check the whole backdrop underneath the text as well as the outer margins.
+        private static void CheckBlackKey(Window window, FrameworkElement surface, string state)
+        {
+            var readout = (FrameworkElement)window.FindName("Readout");
+            var image = new RenderTargetBitmap(896, 584, 96, 96, PixelFormats.Pbgra32);
+            try
+            {
+                readout.Visibility = Visibility.Hidden;
+                surface.UpdateLayout();
+                image.Render(surface);
+            }
+            finally
+            {
+                readout.Visibility = Visibility.Visible;
+                surface.UpdateLayout();
+            }
+            var pixels = new uint[360 * 360];
+            image.CopyPixels(new Int32Rect(74, 89, 360, 360), pixels, 360 * 4, 0);
+            for (int y = 0; y < 360; ++y)
+            for (int x = 0; x < 360; ++x)
+            {
+                double dx = x - 179.5, dy = y - 179.5;
+                double r = Math.Sqrt(dx * dx + dy * dy);
+                if ((r >= 134 && r < 148) || (r >= 152 && r < 172)) continue; // ticks, arc and marker
+                if (pixels[y * 360 + x] != 0xFF000000u)
+                    throw new Exception(String.Format("OBS {0}: unexpected background #{1:X8} at ({2},{3})",
+                        state, pixels[y * 360 + x], x + 74, y + 89));
+            }
+        }
+
         private static void Capture(Window window, string state)
         {
             var surface = (FrameworkElement)window.FindName("Surface");
@@ -25,6 +56,7 @@ namespace DabTimer
             surface.Arrange(new Rect(size));
             surface.UpdateLayout();
             Require(surface.ActualWidth == size.Width, "Layout has zero width");
+            CheckBlackKey(window, surface, state);
             var path = Environment.GetEnvironmentVariable("DAB_TEST_IMAGES");
             if (String.IsNullOrEmpty(path)) return;
             Directory.CreateDirectory(path);
@@ -72,6 +104,7 @@ namespace DabTimer
                 now = 24500;
                 app.Refresh();
                 Require(timer.Paused && label("Digits") == "01:17", "Pause");
+                Capture(window, "paused");
                 click("Primary");
                 now = 56500;
                 app.Refresh();
@@ -90,6 +123,8 @@ namespace DabTimer
                 click("Apply");
                 Require(label("Digits") == "01:30", "Reject invalid duration");
                 heat.Text = "45";
+                ((TextBox)window.FindName("ColorA")).Text = "#FF6600";
+                ((TextBox)window.FindName("ColorB")).Text = "#DD44FF";
                 click("Apply");
                 Require(label("Digits") == "01:45" && Settings.Load(root).Heat == 45, "Apply timing and save");
                 click("Primary");
@@ -101,6 +136,7 @@ namespace DabTimer
                 click("Reset");
                 press(Key.F8);
                 Require(timer.Preview && timer.Phase == Stage.Starting, "F8 starts test");
+                Capture(window, "starting");
                 now += 1500;
                 app.Refresh();
                 Capture(window, "preview");
@@ -115,6 +151,7 @@ namespace DabTimer
                     now += stage == Stage.Heat ? 1000 : 2000;
                     app.Refresh();
                     Require(timer.Preview && timer.Phase == stage, "Preview " + stage);
+                    Capture(window, "test-" + stage);
                 }
                 press(Key.Space);
                 press(Key.F8);
