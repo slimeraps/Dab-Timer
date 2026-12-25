@@ -1,0 +1,160 @@
+using System;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace DabTimer
+{
+    internal static class PhasePaletteTests
+    {
+        private const int Width = 896, Height = 584;
+
+        private static uint[] Render(FrameworkElement surface)
+        {
+            var size = new Size(Width, Height);
+            surface.Measure(size);
+            surface.Arrange(new Rect(size));
+            surface.UpdateLayout();
+            var image = new RenderTargetBitmap(Width, Height, 96, 96, PixelFormats.Pbgra32);
+            image.Render(surface);
+            var pixels = new uint[Width * Height];
+            image.CopyPixels(pixels, Width * 4, 0);
+            return pixels;
+        }
+
+        private static bool Matches(uint pixel, Color expected, double opacity)
+        {
+            return pixel >> 24 == 255 &&
+                Math.Abs((pixel >> 16 & 255) - opacity * expected.R) <= 2 &&
+                Math.Abs((pixel >> 8 & 255) - opacity * expected.G) <= 2 &&
+                Math.Abs((pixel & 255) - opacity * expected.B) <= 2;
+        }
+
+        private static void CheckText(Window window, FrameworkElement surface, string name,
+            uint[] pixels, Color expected, Stage stage)
+        {
+            var label = (TextBlock)window.FindName(name);
+            Rect bounds = label.TransformToAncestor(surface).TransformBounds(new Rect(label.RenderSize));
+            int solid = 0;
+            for (int y = (int)bounds.Top; y < bounds.Bottom; y++)
+            for (int x = (int)bounds.Left; x < bounds.Right; x++)
+                if (Matches(pixels[y * Width + x], expected, 1)) solid++;
+            if (solid < (name == "State" ? 5 : 100))
+                throw new Exception(stage + " " + name + " did not render in " + expected);
+        }
+
+        private static void CheckDial(uint[] pixels, Int32Rect crop, double progress, Stage stage, Color color, bool glow)
+        {
+            double scale = crop.Width / 360.0;
+            int centerX = crop.X + crop.Width / 2, centerY = crop.Y + crop.Height / 2;
+            // Sample the remaining arc away from its end caps and the white bead.
+            for (int i = 1; i <= 3; i++)
+            {
+                double angle = 2 * Math.PI * (progress + (1 - progress) * i / 4);
+                int x = (int)(centerX + scale * 162 * Math.Sin(angle));
+                int y = (int)(centerY - scale * 162 * Math.Cos(angle));
+                uint pixel = pixels[y * Width + x];
+                if (!Matches(pixel, color, 1))
+                    throw new Exception(String.Format("{0} arc at ({1},{2}) expected {3}, got #{4:X8}", stage, x, y, color, pixel));
+            }
+
+            double beadX = 162 * Math.Sin(progress * 2 * Math.PI);
+            double beadY = -162 * Math.Cos(progress * 2 * Math.PI);
+            // Inspect every outer pixel of the OBS crop. Every reference
+            // hue has one full-strength channel, so its peak gives opacity on black.
+            for (int y = crop.Y; y < crop.Y + crop.Height; y++)
+            for (int x = crop.X; x < crop.X + crop.Width; x++)
+            {
+                double dx = (x + 0.5 - centerX) / scale, dy = (y + 0.5 - centerY) / scale;
+                double radius = Math.Sqrt(dx * dx + dy * dy);
+                if (radius < 167 || (dx - beadX) * (dx - beadX) + (dy - beadY) * (dy - beadY) < 100) continue;
+                uint pixel = pixels[y * Width + x];
+                if (!glow || radius >= 179)
+                {
+                    if (pixel != 0xFF000000u)
+                        throw new Exception(String.Format("{0} OBS background at ({1},{2}) is #{3:X8}", stage, x, y, pixel));
+                    continue;
+                }
+                uint peak = Math.Max(pixel >> 16 & 255, Math.Max(pixel >> 8 & 255, pixel & 255));
+                if (peak > 63 || !Matches(pixel, color, peak / 255.0))
+                    throw new Exception(String.Format("{0} halo at ({1},{2}) exceeds 25% or changed hue: #{3:X8}", stage, x, y, pixel));
+            }
+
+            if (!glow) return;
+            // Compare corresponding rays so a displaced or one-sided halo fails.
+            for (int i = 0; i < 8; i++)
+            {
+                double angle = i * Math.PI / 4;
+                if (beadX * Math.Sin(angle) - beadY * Math.Cos(angle) > 161) continue;
+                int previous = 256;
+                foreach (int radius in new[] { 168, 172, 176, 179 })
+                {
+                    int x = (int)(centerX + scale * radius * Math.Sin(angle));
+                    int y = (int)(centerY - scale * radius * Math.Cos(angle));
+                    uint pixel = pixels[y * Width + x];
+                    int level = (int)((color.R == 255 ? pixel >> 16 : pixel) & 255);
+                    if (level >= previous || (radius == 179 && level != 0))
+                        throw new Exception(stage + " glow did not fade toward black at radius " + radius + ", ray " + i);
+                    previous = level;
+                }
+            }
+        }
+
+        public static void Run()
+        {
+            Exercise(false);
+            Exercise(true);
+        }
+
+        private static void Exercise(bool open)
+        {
+            var crop = UiTests.Crop(open);
+            string root = Path.Combine(Path.GetTempPath(), "DabTimerPhase-" + Guid.NewGuid().ToString("N"));
+            Window window = null;
+            try
+            {
+                // A previous black background can migrate into both idle color fields.
+                new Settings { DrawerOpen = open, Muted = true, RingGlow = false, ColorA = "#000000", ColorB = "#000000" }.Save(root);
+                long now = 0;
+                var timer = new TimerEngine(() => now);
+                var app = new Dashboard(root, timer, () => now);
+                window = app.Window;
+                var surface = (FrameworkElement)window.FindName("Surface");
+                var toggle = (CheckBox)window.FindName("RingGlow");
+                CheckDial(Render(surface), crop, 0, Stage.Idle, Colors.White, false);
+                toggle.IsChecked = true;
+                toggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                CheckDial(Render(surface), crop, 0, Stage.Idle, Colors.White, true);
+                Stage[] stages = { Stage.Heat, Stage.Cooling, Stage.Ready, Stage.Drop, Stage.Dab };
+                string[] hues = { "#FF6118", "#90DFFF", "#FFA6C9", "#FFA6C9", "#90DFFF" };
+                timer.StartPreview();
+                app.Refresh();
+                for (int i = 0; i < stages.Length; i++)
+                {
+                    now = 1000 + i * 2000;
+                    app.Refresh();
+                    now += 500; // Let the 400 ms transition settle using the injected clock.
+                    app.Refresh();
+                    if (timer.Phase != stages[i]) throw new Exception("Expected preview stage " + stages[i]);
+                    var color = (Color)ColorConverter.ConvertFromString(hues[i]);
+                    var pixels = Render(surface);
+                    CheckDial(pixels, crop, i < 3 ? timer.Progress : timer.PhaseProgress, timer.Phase, color, true);
+                    CheckText(window, surface, "State", pixels, color, timer.Phase);
+                    CheckText(window, surface, i < 3 ? "Digits" : "BigPhase", pixels, color, timer.Phase);
+                }
+                toggle.IsChecked = false;
+                toggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                CheckDial(Render(surface), crop, timer.PhaseProgress, Stage.Dab, Color.FromRgb(144, 223, 255), false);
+            }
+            finally
+            {
+                if (window != null) window.Close();
+                File.Delete(Path.Combine(root, "settings-v2.txt"));
+                if (Directory.Exists(root)) Directory.Delete(root);
+            }
+        }
+    }
+}

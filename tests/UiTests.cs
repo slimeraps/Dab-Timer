@@ -17,10 +17,35 @@ namespace DabTimer
             if (!ok) throw new Exception("UI: " + context);
         }
 
-        // The 360 px OBS crop is centered on the dial at (254,269) at 96 dpi.
+        internal static Int32Rect Crop(bool open)
+        {
+            return open ? new Int32Rect(74, 89, 360, 360) : new Int32Rect(228, 72, 440, 440);
+        }
+
+        private static Rect Bounds(Window window, FrameworkElement surface, string name)
+        {
+            var element = (FrameworkElement)window.FindName(name);
+            return element.TransformToAncestor(surface).TransformBounds(new Rect(element.RenderSize));
+        }
+
         // Check the whole backdrop underneath the text as well as the outer margins.
         private static void CheckBlackKey(Window window, FrameworkElement surface, string state)
         {
+            bool open = ((Border)window.FindName("Drawer")).Visibility == Visibility.Visible;
+            var crop = Crop(open);
+            int side = crop.Width;
+            double scale = side / 360.0;
+            double cx = crop.X + side / 2, cy = crop.Y + side / 2;
+            Rect orbit = Bounds(window, surface, "Orbit");
+            // Layout rounding on a high-DPI monitor can shift a bound by a fraction of a DIP.
+            Require(Math.Abs(orbit.Width - 508 * scale) < 1 &&
+                Math.Abs(orbit.Left + orbit.Width / 2 - cx) < 1 &&
+                Math.Abs(orbit.Top + orbit.Height / 2 - cy) < 1, state + " dial position or size");
+            var start = Bounds(window, surface, "Primary");
+            var reset = Bounds(window, surface, "Reset");
+            Require(start.Top > crop.Y + side && reset.Top == start.Top && Math.Abs(start.Height - 58) < 1 &&
+                Math.Abs(reset.Height - 58) < 1 && reset.Bottom < 584 && start.Right < reset.Left &&
+                Math.Abs((start.Left + reset.Right) / 2 - cx) < 1, state + " controls clipped or in crop");
             var readout = (FrameworkElement)window.FindName("Readout");
             var image = new RenderTargetBitmap(896, 584, 96, 96, PixelFormats.Pbgra32);
             try
@@ -34,20 +59,20 @@ namespace DabTimer
                 readout.Visibility = Visibility.Visible;
                 surface.UpdateLayout();
             }
-            var pixels = new uint[360 * 360];
-            image.CopyPixels(new Int32Rect(74, 89, 360, 360), pixels, 360 * 4, 0);
+            var pixels = new uint[side * side];
+            image.CopyPixels(crop, pixels, side * 4, 0);
             bool glow = ((CheckBox)window.FindName("RingGlow")).IsChecked == true;
             int litOutside = 0;
-            for (int y = 0; y < 360; ++y)
-            for (int x = 0; x < 360; ++x)
+            for (int y = 0; y < side; ++y)
+            for (int x = 0; x < side; ++x)
             {
-                double dx = x - 179.5, dy = y - 179.5;
-                double r = Math.Sqrt(dx * dx + dy * dy);
-                if (pixels[y * 360 + x] == 0xFF000000u) continue;
+                double dx = x + 0.5 - side / 2, dy = y + 0.5 - side / 2;
+                double r = Math.Sqrt(dx * dx + dy * dy) / scale;
+                if (pixels[y * side + x] == 0xFF000000u) continue;
                 if (r >= 171 && r < 179) ++litOutside;
-                if ((r >= 134 && r < 148) || (r >= 152 && r < (glow ? 179 : 171))) continue;
+                if ((r >= 134 && r < 148) || (r >= (glow ? 146 : 152) && r < (glow ? 179 : 171))) continue;
                 throw new Exception(String.Format("OBS {0}: unexpected background #{1:X8} at ({2},{3})",
-                    state, pixels[y * 360 + x], x + 74, y + 89));
+                    state, pixels[y * side + x], x + crop.X, y + crop.Y));
             }
             if (state == "timer") Require(glow && litOutside > 0, "Default ring glow missing");
             if (!glow) Require(litOutside == 0, "Glow leaked into OBS capture");
@@ -74,11 +99,10 @@ namespace DabTimer
 
         public static void Run()
         {
-            SettingsTests.Run();
             var root = Path.Combine(Path.GetTempPath(), "DabTimerUi-" + Guid.NewGuid().ToString("N"));
             long now = 0;
             var timer = new TimerEngine(() => now);
-            var app = new Dashboard(root, timer);
+            var app = new Dashboard(root, timer, () => now);
             var window = app.Window;
             Action<string> click = name => ((ButtonBase)window.FindName(name)).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             Func<string, string> label = name => ((TextBlock)window.FindName(name)).Text;
@@ -93,8 +117,19 @@ namespace DabTimer
                     window.RaiseEvent(e);
                     Require(e.Handled, "Unhandled " + key);
                 };
+                var drawer = (Border)window.FindName("Drawer");
+                Action<bool> checkDrawer = open =>
+                {
+                    Require(drawer.Visibility == (open ? Visibility.Visible : Visibility.Collapsed) &&
+                        drawer.IsEnabled == open && Settings.Load(root).DrawerOpen == open, "Drawer state or preference");
+                    Require(((Button)window.FindName("DrawerToggle")).IsEnabled, "Drawer cannot be toggled");
+                };
                 Require(label("Digits") == "01:30", "Initial time");
+                checkDrawer(false);
                 Capture(window, "timer");
+                click("DrawerToggle");
+                checkDrawer(true);
+                Capture(window, "timeline");
                 var ringGlow = (CheckBox)window.FindName("RingGlow");
                 ringGlow.IsChecked = false;
                 click("RingGlow");
@@ -107,24 +142,66 @@ namespace DabTimer
                 Require(((FrameworkElement)window.FindName("Sounds")).Visibility == Visibility.Visible, "Sounds tab");
                 Capture(window, "sounds");
                 click("Mute");
+                click("DrawerToggle");
+                checkDrawer(false);
+                Capture(window, "closed-sounds");
+                click("DrawerToggle");
+                Require(((FrameworkElement)window.FindName("Sounds")).Visibility == Visibility.Visible, "Restore sounds tab");
                 click("TimelineTab");
-                click("Primary");
-                now = 14500;
+                click("DrawerToggle");
+                // Sample a real test cycle with the standard durations and sound muted.
+                press(Key.F8);
+                int previous = -1;
+                for (int t = 0; t <= 11500; t += 20)
+                {
+                    now = t;
+                    app.Refresh();
+                    var ink = (SolidColorBrush)((TextBlock)window.FindName("State")).Foreground;
+                    foreach (string name in new[] { "Digits", "BigPhase", "Subline" })
+                        Require(ink.Color == ((SolidColorBrush)((TextBlock)window.FindName(name)).Foreground).Color,
+                            "Phase label and " + name + " diverged at " + t);
+                    if (t >= 3000 && t <= 3400)
+                    {
+                        int blue = ink.Color.B;
+                        if (t == 3000) Require(blue == 24, "Color snapped at cooling boundary");
+                        if (previous >= 0) Require(blue >= previous && blue - previous <= 32, "Color transition jumped");
+                        if (t == 3200) Require(blue > 60 && blue < 235, "Expected a blended midpoint");
+                        if (t == 3400) Require(blue == 255, "Cooling transition did not settle");
+                        previous = blue;
+                        if (t % 100 == 0) Capture(window, "fade-" + (t - 3000).ToString("000"));
+                    }
+                    if (t == 2980) Capture(window, "before-cooling");
+                    if (t == 2000 || t == 4000 || t == 6000 || t == 8000 || t == 10000 || t == 11500)
+                        Capture(window, "sequence-" + timer.Phase);
+                }
+                click("Reset");
+                now = 12000;
                 app.Refresh();
+                // Enter the phase before sampling its settled color after a long time jump.
+                Action<int> advance = ms =>
+                {
+                    now += ms - 500;
+                    app.Refresh();
+                    now += 500;
+                    app.Refresh();
+                };
+                click("Primary");
+                advance(14500);
                 Require(timer.Phase == Stage.Heat && label("Digits") == "01:17", "Heat");
                 Capture(window, "heat");
+                click("DrawerToggle");
+                checkDrawer(true);
+                Require(timer.Phase == Stage.Heat && !timer.Paused && label("Digits") == "01:17", "Drawer interrupted session");
                 click("Primary");
-                now = 24500;
+                now += 10000;
                 app.Refresh();
                 Require(timer.Paused && label("Digits") == "01:17", "Pause");
                 Capture(window, "paused");
                 click("Primary");
-                now = 56500;
-                app.Refresh();
+                advance(32000);
                 Require(timer.Phase == Stage.Cooling && label("Digits") == "00:45", "Resume");
                 Capture(window, "cooling");
-                now = 101000;
-                app.Refresh();
+                advance(44500);
                 Require(timer.Phase == Stage.Drop, "Drop");
                 Capture(window, "drop");
                 click("Reset");
@@ -133,6 +210,9 @@ namespace DabTimer
                 Capture(window, "settings");
                 var heat = (TextBox)window.FindName("HeatSeconds");
                 heat.Text = "0";
+                click("DrawerToggle");
+                checkDrawer(true);
+                Require(heat.Text == "0", "Drawer discarded pending edits");
                 click("Apply");
                 Require(label("Digits") == "01:30", "Reject invalid duration");
                 heat.Text = "45";
@@ -152,8 +232,7 @@ namespace DabTimer
                 press(Key.F8);
                 Require(timer.Preview && timer.Phase == Stage.Starting, "F8 starts test");
                 Capture(window, "starting");
-                now += 1500;
-                app.Refresh();
+                advance(1500);
                 Capture(window, "preview");
                 Require(timer.Phase == Stage.Heat, "First preview stage");
                 press(Key.Space);
@@ -163,8 +242,7 @@ namespace DabTimer
                 click("Test");
                 foreach (Stage stage in new[] { Stage.Heat, Stage.Cooling, Stage.Ready, Stage.Drop, Stage.Dab, Stage.Complete })
                 {
-                    now += stage == Stage.Heat ? 1000 : 2000;
-                    app.Refresh();
+                    advance(stage == Stage.Heat ? 1500 : 2000);
                     Require(timer.Preview && timer.Phase == stage, "Preview " + stage);
                     Capture(window, "test-" + stage);
                 }
@@ -173,7 +251,9 @@ namespace DabTimer
                 Require(!timer.Preview && timer.Phase == Stage.Starting, "F8 must not replace a running timer");
                 press(Key.R);
                 Require(timer.Phase == Stage.Idle && label("Digits") == "01:45", "R restores configured duration");
-
+                click("DrawerToggle");
+                checkDrawer(false);
+                Capture(window, "closed-reset");
             }
             finally
             {

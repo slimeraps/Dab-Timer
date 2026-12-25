@@ -1,11 +1,11 @@
 using System;
+using System.Diagnostics;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Markup;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using System.Windows.Threading;
@@ -20,12 +20,17 @@ namespace DabTimer
         private readonly AudioService audio;
         private readonly TimerEngine engine;
         private readonly Dial dial;
+        private readonly PhasePalette palette = new PhasePalette();
+        private readonly Func<long> visualTime;
+        private static readonly TimeSpan TransitionFrame = TimeSpan.FromMilliseconds(16);
+        private static readonly TimeSpan CountdownFrame = TimeSpan.FromMilliseconds(40);
         private readonly DispatcherTimer uiTick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
         private readonly DispatcherTimer messageTick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
         private readonly DispatcherTimer saveTick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
-        private readonly DispatcherTimer exitTick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(650) };
+        private const int FadeSeconds = 4, BlackHoldMs = 160, PreviewReturnMs = 400;
+        private readonly Border blackout;
+        private long? blackAt;
         private bool editing;
-        private bool waitingToClose;
         private bool disposed;
         private string lastState;
 
@@ -37,8 +42,12 @@ namespace DabTimer
         private static string Clock(int seconds) { return String.Format("{0:00}:{1:00}", seconds / 60, seconds % 60); }
         private bool Active { get { return engine.Phase != Stage.Idle && engine.Phase != Stage.Complete; } }
 
-        public Dashboard(string directory, TimerEngine timer)
+        public Dashboard(string directory, TimerEngine timer) : this(directory, timer, null) { }
+
+        internal Dashboard(string directory, TimerEngine timer, Func<long> clock)
         {
+            var watch = Stopwatch.StartNew();
+            visualTime = clock ?? (() => watch.ElapsedMilliseconds);
             root = directory;
             settings = Settings.Load(root);
             engine = timer;
@@ -48,6 +57,7 @@ namespace DabTimer
                 Window = (Window)XamlReader.Load(stream);
             using (var icon = assembly.GetManifestResourceStream("DabTimer.app.ico"))
                 Window.Icon = BitmapFrame.Create(icon, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+            blackout = Find<Border>("Blackout");
             var area = SystemParameters.WorkArea;
             double scale = Math.Min(1, Math.Min(area.Width / Window.Width, area.Height / Window.Height));
             Window.Width *= scale;
@@ -57,7 +67,7 @@ namespace DabTimer
             {
                 disposed = true;
                 if (saveTick.IsEnabled) Save();
-                uiTick.Stop(); messageTick.Stop(); exitTick.Stop();
+                uiTick.Stop(); messageTick.Stop();
                 audio.Dispose();
             };
             Find<Border>("TitleBar").MouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e)
@@ -79,16 +89,21 @@ namespace DabTimer
             {
                 settings.AutoClose = autoClose.IsChecked == true;
                 if (!settings.AutoClose) CancelExit();
+                Refresh();
                 Save();
             };
             Click("Edit", BeginEdit);
             Click("Apply", Apply);
             Click("Cancel", () => SelectPanel("Timeline"));
             Click("Defaults", () => FillFields(new Settings()));
+            SetupDurations();
             SetupColors("A");
             SetupColors("B");
             SetupAudio();
-            dial = new Dial(Find<Canvas>("Orbit"));
+            dial = new Dial(Find<Canvas>("Orbit"), palette);
+            foreach (string name in new[] { "State", "Digits", "BigPhase", "Subline" })
+                Label(name).Foreground = palette.Ink;
+            Find<Ellipse>("StateDot").Fill = palette.Ink;
             var glow = Find<CheckBox>("RingGlow");
             glow.IsChecked = settings.RingGlow;
             glow.Click += delegate
@@ -101,19 +116,20 @@ namespace DabTimer
             engine.TimerEnded += () => Cue(1);
             engine.SessionEnded += delegate
             {
-                waitingToClose = settings.AutoClose && !engine.Preview;
                 Cue(2);
+                // Count the hold from the first fully black frame, even on a late tick.
+                if (settings.AutoClose)
+                {
+                    blackout.Opacity = 1;
+                    blackAt = visualTime();
+                }
             };
             uiTick.Tick += delegate { Refresh(); };
             saveTick.Tick += delegate { Save(); };
             messageTick.Tick += delegate { messageTick.Stop(); Find<Border>("Notice").Visibility = Visibility.Collapsed; };
-            exitTick.Tick += delegate
-            {
-                exitTick.Stop();
-                if (waitingToClose && !disposed) Window.Close();
-            };
             SelectPanel("Timeline");
             Configure();
+            InitializeDrawer();
         }
 
         private void UpdatePin()
@@ -141,8 +157,35 @@ namespace DabTimer
 
         private void CancelExit()
         {
-            waitingToClose = false;
-            exitTick.Stop();
+            blackAt = null;
+            blackout.Opacity = 0;
+        }
+
+        private static double Ease(double t)
+        {
+            return t * t * (3 - 2 * t);
+        }
+
+        private void AdvanceExit(long now)
+        {
+            if (settings.AutoClose && engine.Phase == Stage.Dab)
+            {
+                // Use the unrounded phase clock so pauses, skipped frames and
+                // F8's compressed time all produce the same fade.
+                double duration = Math.Min(FadeSeconds, settings.Dab);
+                blackout.Opacity = Ease(Math.Max(0, 1 - engine.PhaseSecondsLeft / duration));
+                return;
+            }
+            if (!blackAt.HasValue) return;
+            long elapsed = now - blackAt.Value - BlackHoldMs;
+            if (elapsed < 0) return;
+            if (!engine.Preview)
+            {
+                if (!audio.IsPlaying) Window.Close();
+                return;
+            }
+            if (elapsed >= PreviewReturnMs) CancelExit();
+            else blackout.Opacity = 1 - Ease(elapsed / (double)PreviewReturnMs);
         }
 
         private void HandleKey(object sender, KeyEventArgs e)
@@ -178,9 +221,12 @@ namespace DabTimer
         private void Toggle()
         {
             if (editing) return;
-            CancelExit();
             StopAudio();
-            if (!Active) engine.Start();
+            if (!Active)
+            {
+                CancelExit();
+                engine.Start();
+            }
             else if (engine.Paused) engine.Resume();
             else
             {
@@ -200,37 +246,53 @@ namespace DabTimer
 
         public void Refresh()
         {
+            if (disposed) return;
             engine.Tick();
-            if (Active && !engine.Paused) { if (!uiTick.IsEnabled) uiTick.Start(); }
-            else uiTick.Stop();
+            long now = visualTime();
+            AdvanceExit(now);
+            if (disposed) return;
+            palette.Advance(now);
             bool post = engine.Phase == Stage.Drop || engine.Phase == Stage.Dab;
             dial.SetProgress(post ? engine.PhaseProgress : engine.Progress);
             string digits = Clock(engine.SecondsLeft);
             if (Label("Digits").Text != digits) Label("Digits").Text = digits;
             if (post) Label("Subline").Text = digits + " remaining";
             string stateKey = engine.Phase.ToString() + engine.Paused + engine.Preview;
-            if (lastState == stateKey) return;
+            if (lastState != stateKey)
+            {
+                UpdatePhase(post, stateKey, now);
+            }
+            bool fading = palette.Fading || (blackAt.HasValue && engine.Preview) ||
+                (settings.AutoClose && engine.Phase == Stage.Dab && !engine.Paused &&
+                    (engine.Preview || engine.PhaseSecondsLeft <= FadeSeconds));
+            var interval = fading ? TransitionFrame : CountdownFrame;
+            if (uiTick.Interval != interval) uiTick.Interval = interval;
+            if (fading || blackAt.HasValue || (Active && !engine.Paused))
+            {
+                if (!uiTick.IsEnabled) uiTick.Start();
+            }
+            else uiTick.Stop();
+        }
+
+        private void UpdatePhase(bool post, string stateKey, long now)
+        {
             lastState = stateKey;
             int index = (int)engine.Phase - (int)Stage.Heat;
-            var color = Brush(index >= 0 && index < 5 ? ColorsForRows[index] : "#6DEACE");
+            Color? target = null; // Only the idle face uses the custom gradient.
+            if (engine.Phase != Stage.Idle)
+                target = index >= 0 && index < ColorsForRows.Length ?
+                    Brush(ColorsForRows[index]).Color : Colors.White;
+            palette.Select(target, now);
             string state = engine.Phase == Stage.Idle ? "Ready" :
                 engine.Phase == Stage.Starting ? "Starting" :
                 engine.Phase == Stage.Complete ? "Complete" : Names[index];
             Label("State").Text = (engine.Paused ? "Paused" : post ? "After countdown" : state).ToUpperInvariant();
-            Label("State").Foreground = color;
-            Find<Ellipse>("StateDot").Fill = color;
             Label("Digits").Visibility = post ? Visibility.Collapsed : Visibility.Visible;
             Find<Viewbox>("Takeover").Visibility = post ? Visibility.Visible : Visibility.Collapsed;
             Label("BigPhase").Text = state.ToUpperInvariant();
-            Label("BigPhase").Foreground = color;
             if (!post) Label("Subline").Text = engine.Paused ? state : engine.Phase == Stage.Complete ?
                 (engine.Preview ? "Test finished" : "Session finished") :
                 Active ? "Time remaining" : "Total countdown";
-            if (Window.IsVisible && SystemParameters.ClientAreaAnimation)
-            {
-                var fade = new DoubleAnimation(0.52, 1, TimeSpan.FromMilliseconds(180)) { FillBehavior = FillBehavior.Stop };
-                Find<StackPanel>("Readout").BeginAnimation(UIElement.OpacityProperty, fade);
-            }
             bool pause = Active && !engine.Paused;
             Label("PrimaryText").Text = pause ? "Pause" : Active ? "Resume" :
                 engine.Phase == Stage.Complete && !engine.Preview ? "Start again" : "Start timer";

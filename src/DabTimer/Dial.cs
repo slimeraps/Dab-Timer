@@ -6,7 +6,7 @@ using System.Windows.Shapes;
 
 namespace DabTimer
 {
-    // Static dial marks are rebuilt only when the palette changes.
+    // All static geometry is built once. The palette updates the existing brushes.
     internal sealed class Dial
     {
         private readonly Canvas canvas;
@@ -17,7 +17,11 @@ namespace DabTimer
         private Ellipse halo;
         private double last = -1;
 
-        public Dial(Canvas host) { canvas = host; }
+        public Dial(Canvas host, PhasePalette palette)
+        {
+            canvas = host;
+            DrawFace(palette);
+        }
 
         public void ShowGlow(bool visible)
         {
@@ -42,29 +46,26 @@ namespace DabTimer
             return new SolidColorBrush(Color.FromArgb(alpha, color.R, color.G, color.B));
         }
 
-        public void SetColors(Color a, Color b)
+        private void DrawFace(PhasePalette palette)
         {
-            last = -1;
-            canvas.Children.Clear();
-            var gradient = new LinearGradientBrush(a, b, new Point(0, 1), new Point(1, 0));
-            gradient.MappingMode = BrushMappingMode.Absolute;
-            gradient.StartPoint = new Point(132, 335);
-            gradient.EndPoint = new Point(375, 74);
-
-            // Confine the halo to the outer rim. The center and crop edges stay pure black.
+            // One halo, capped at 63/255 opacity. Fade on both sides of the
+            // 8 px stroke and stop before the edge of a 360 px OBS crop.
             const int haloRadius = 178;
             var mask = new RadialGradientBrush();
-            mask.GradientStops.Add(new GradientStop(Colors.Transparent, 164.0 / haloRadius));
-            mask.GradientStops.Add(new GradientStop(Color.FromArgb(92, 0, 0, 0), 166.0 / haloRadius));
-            mask.GradientStops.Add(new GradientStop(Color.FromArgb(34, 0, 0, 0), 170.0 / haloRadius));
-            mask.GradientStops.Add(new GradientStop(Color.FromArgb(8, 0, 0, 0), 174.0 / haloRadius));
-            mask.GradientStops.Add(new GradientStop(Colors.Transparent, 1));
+            mask.GradientStops.Add(new GradientStop(Color.FromArgb(0, 0, 0, 0), 146.0 / haloRadius));
+            mask.GradientStops.Add(new GradientStop(Color.FromArgb(78, 0, 0, 0), 151.0 / haloRadius));
+            mask.GradientStops.Add(new GradientStop(Colors.Black, 158.0 / haloRadius));
+            mask.GradientStops.Add(new GradientStop(Colors.Black, 166.0 / haloRadius));
+            mask.GradientStops.Add(new GradientStop(Color.FromArgb(190, 0, 0, 0), 170.0 / haloRadius));
+            mask.GradientStops.Add(new GradientStop(Color.FromArgb(62, 0, 0, 0), 175.0 / haloRadius));
+            mask.GradientStops.Add(new GradientStop(Color.FromArgb(0, 0, 0, 0), 1));
+            mask.Freeze();
             halo = new Ellipse { Width = haloRadius * 2, Height = haloRadius * 2, OpacityMask = mask,
-                Fill = new LinearGradientBrush(a, b, new Point(.16, .86), new Point(.84, .14)) };
+                Opacity = 63.0 / 255.0, Fill = palette.Ring };
             Add(halo, center.X - haloRadius, center.Y - haloRadius);
 
             var track = new Ellipse { Width = 332, Height = 332, StrokeThickness = 8,
-                Stroke = new SolidColorBrush(Color.FromRgb(40, 52, 64)) };
+                Stroke = palette.Track };
             Add(track, center.X - 166, center.Y - 166);
             for (int i = 0; i < 120; i++)
             {
@@ -74,11 +75,11 @@ namespace DabTimer
                     Stroke = WithAlpha(Colors.AliceBlue, i % 5 == 0 ? (byte)125 : (byte)51),
                     StrokeThickness = i % 5 == 0 ? 1.6 : 1 }, 0, 0);
             }
-            arc = new Path { Stroke = gradient, StrokeThickness = 8, StrokeStartLineCap = PenLineCap.Round,
+            arc = new Path { Stroke = palette.Ring, StrokeThickness = 8, StrokeStartLineCap = PenLineCap.Round,
                 StrokeEndLineCap = PenLineCap.Round };
             Add(arc, 0, 0);
             bead = new Ellipse { Width = 16, Height = 16, Stroke = Brushes.White, StrokeThickness = 3,
-                Fill = new SolidColorBrush(b) };
+                Fill = palette.Ink };
             Add(bead, 0, 0);
         }
 

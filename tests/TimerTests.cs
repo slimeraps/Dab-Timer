@@ -53,9 +53,9 @@ namespace DabTimer
             at(31000, Stage.Cooling, 60);
             Check(events == "H", "Heat alert should fire once.");
             at(46000, Stage.Cooling, 45);
-            Check(timer.Progress == 0.5 && timer.PhaseProgress == 0.375, "Incorrect fractional progress.");
-            at(70999, Stage.Cooling, 21);
-            at(71000, Stage.Ready, 20);
+            Check(timer.Progress == 0.5 && timer.PhaseProgress == 0.3125, "Incorrect fractional progress.");
+            at(78999, Stage.Cooling, 13);
+            at(79000, Stage.Ready, 12);
             at(90999, Stage.Ready, 1);
             at(91000, Stage.Drop, 10);
             Check(events == "HT" && timer.Progress == 1, "Countdown should end at zero.");
@@ -63,8 +63,14 @@ namespace DabTimer
             at(101000, Stage.Dab, 20);
             at(111000, Stage.Dab, 10);
             Check(timer.Progress == 1 && timer.PhaseProgress == 0.5, "Incorrect post-stage progress.");
+            at(117000, Stage.Dab, 4);
+            Check(timer.PhaseSecondsLeft == 4, "Final four seconds should start here.");
+            at(117123, Stage.Dab, 4);
+            Check(timer.PhaseSecondsLeft == 3.877, "Dab remaining time was rounded.");
             at(120999, Stage.Dab, 1);
+            Check(timer.PhaseSecondsLeft == 0.001, "Lost the final millisecond.");
             at(121000, Stage.Complete, 0);
+            Check(timer.PhaseSecondsLeft == 0, "Completed session still has time left.");
             at(150000, Stage.Complete, 0);
             Check(events == "HTS", "Session end should fire once.");
             timer.Start();
@@ -77,7 +83,7 @@ namespace DabTimer
         {
             long now = 500;
             var timer = new TimerEngine(() => now);
-            long[] offsets = { 0, 1000, 31000, 71000, 91000, 101000 };
+            long[] offsets = { 0, 1000, 31000, 79000, 91000, 101000 };
             Stage[] stages = { Stage.Starting, Stage.Heat, Stage.Cooling, Stage.Ready, Stage.Drop, Stage.Dab };
             for (int i = 0; i < stages.Length; i++)
             {
@@ -110,35 +116,59 @@ namespace DabTimer
         {
             long now = 0;
             var timer = new TimerEngine(() => now);
-            timer.Configure(1, 300, 3);
-            foreach (var invalid in new Action[] { () => timer.Configure(0, 2, 3),
-                () => timer.Configure(1, 301, 3), () => timer.Configure(1, 2, -1) })
+            timer.Configure(300, 600, 300, 300);
+            foreach (var invalid in new Action[] {
+                () => timer.Configure(0, 2, 3, 4), () => timer.Configure(301, 2, 3, 4),
+                () => timer.Configure(1, 0, 3, 4), () => timer.Configure(1, 601, 3, 4),
+                () => timer.Configure(1, 2, 0, 4), () => timer.Configure(1, 2, 301, 4),
+                () => timer.Configure(1, 2, 3, 0), () => timer.Configure(1, 2, 3, 301) })
             {
                 try { invalid(); }
                 catch (ArgumentOutOfRangeException) { continue; }
                 throw new Exception("Invalid duration accepted.");
             }
+            Expect(timer, Stage.Idle, 900);
+            timer.Configure(1, 37, 3, 7);
             timer.Start();
-            Expect(timer, Stage.Starting, 304);
+            Expect(timer, Stage.Starting, 38);
             bool rejected = false;
-            try { timer.Configure(1, 1, 1); }
+            try { timer.Configure(1, 1, 1, 1); }
             catch (InvalidOperationException) { rejected = true; }
             Check(rejected, "Durations changed during a session.");
             now = 2000;
             timer.Tick();
-            Expect(timer, Stage.Cooling, 303);
-            now = 302000;
+            Expect(timer, Stage.Cooling, 37);
+            Check(timer.PhaseSecondsLeft == 29.6, "Cooling must reserve its final fifth.");
+            now = 31599;
             timer.Tick();
-            Expect(timer, Stage.Ready, 3);
-            now = 305000;
+            Expect(timer, Stage.Cooling, 8);
+            now = 31600;
             timer.Tick();
-            Expect(timer, Stage.Drop, 10);
-            now = 335000;
+            Expect(timer, Stage.Ready, 8);
+            Check(timer.PhaseSecondsLeft == 7.4, "Get Ready must include fractional seconds.");
+            now = 39000;
+            timer.Tick();
+            Expect(timer, Stage.Drop, 3);
+            now = 42000;
+            timer.Tick();
+            Expect(timer, Stage.Dab, 7);
+            now = 49000;
             timer.Pause();
             Expect(timer, Stage.Complete, 0);
             Check(!timer.Paused, "Pause after expiry must finish the session.");
-            timer.Configure(1, 1, 1);
-            Expect(timer, Stage.Idle, 3);
+
+            timer.Configure(1, 1, 1, 1);
+            timer.Start();
+            now += 2799;
+            timer.Tick();
+            Expect(timer, Stage.Cooling, 1);
+            now++;
+            timer.Tick();
+            Expect(timer, Stage.Ready, 1);
+            Check(timer.PhaseSecondsLeft == 0.2, "Shortest cooling must still give 200 ms of Get Ready.");
+            now += 2200;
+            timer.Tick();
+            Expect(timer, Stage.Complete, 0);
         }
 
         private static void MissedFrames()
@@ -173,7 +203,7 @@ namespace DabTimer
         {
             long now = 100;
             var timer = new TimerEngine(() => now);
-            timer.Configure(300, 1, 300);
+            timer.Configure(300, 1, 300, 20);
             string events = "";
             timer.HeatEnded += () => events += "H";
             timer.TimerEnded += () => events += "T";
@@ -192,27 +222,32 @@ namespace DabTimer
                 Check(timer.Preview, "Preview exited too early.");
             };
 
-            advance(999, Stage.Starting, 601);
-            advance(1, Stage.Heat, 601);
-            advance(1000, Stage.Heat, 451);
+            advance(999, Stage.Starting, 301);
+            advance(1, Stage.Heat, 301);
+            advance(1000, Stage.Heat, 151);
             Check(timer.PhaseProgress == 0.5, "Long phase did not scale smoothly.");
-            advance(1000, Stage.Cooling, 301);
-            advance(1000, Stage.Cooling, 301);
-            Check(timer.Progress == 0.5 && timer.PhaseProgress == 0.5, "Short phase did not stretch.");
+            advance(1000, Stage.Cooling, 1);
+            advance(1000, Stage.Cooling, 1);
+            Check(timer.PhaseSecondsLeft == 0.4 && timer.PhaseProgress == 0.5, "Short phase did not stretch.");
             timer.Pause();
-            advance(60000, Stage.Cooling, 301);
+            advance(60000, Stage.Cooling, 1);
             timer.Resume();
-            advance(1000, Stage.Ready, 300);
+            advance(1000, Stage.Ready, 1);
+            Check(timer.PhaseSecondsLeft == 0.2, "Preview did not preserve fractional Get Ready.");
             advance(1999, Stage.Ready, 1);
-            advance(1, Stage.Drop, 10);
-            advance(1000, Stage.Drop, 5);
+            advance(1, Stage.Drop, 300);
+            advance(1000, Stage.Drop, 150);
             advance(1000, Stage.Dab, 20);
-            advance(1999, Stage.Dab, 1);
+            advance(1000, Stage.Dab, 10);
+            Check(timer.PhaseSecondsLeft == 10, "Preview must report scaled session seconds.");
+            advance(601, Stage.Dab, 4);
+            Check(timer.PhaseSecondsLeft == 3.99, "Preview lost fractional Dab time.");
+            advance(398, Stage.Dab, 1);
             advance(1, Stage.Complete, 0);
             Check(events == "HTS", "Preview cues did not fire exactly once.");
 
             timer.StartPreview();
-            advance(1000, Stage.Heat, 601);
+            advance(1000, Stage.Heat, 301);
             timer.Reset();
             Check(!timer.Preview, "Reset did not leave preview mode.");
             timer.StartPreview();
@@ -221,7 +256,7 @@ namespace DabTimer
             Check(!timer.Preview, "Normal restart kept preview mode.");
             now += 11000;
             timer.Tick();
-            Expect(timer, Stage.Heat, 591);
+            Expect(timer, Stage.Heat, 291);
         }
     }
 }

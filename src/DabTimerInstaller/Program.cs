@@ -9,15 +9,15 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Dab Timer Setup")]
 [assembly: AssemblyProduct("Dab Timer")]
 [assembly: AssemblyCompany("slimeraps")]
-[assembly: AssemblyVersion("2.0.1.0")]
-[assembly: AssemblyFileVersion("2.0.1.0")]
+[assembly: AssemblyVersion("2.1.0.0")]
+[assembly: AssemblyFileVersion("2.1.0.0")]
 
 namespace DabTimerInstaller
 {
     internal static class Program
     {
         private const string ProductName = "Dab Timer";
-        private const string ProductVersion = "2.0.1";
+        private const string ProductVersion = "2.1.0";
         private const string Publisher = "slimeraps";
         private const string AppResourceName = "DabTimerInstaller.Payload.Dab Timer.exe";
         private const string AppExecutableName = "Dab Timer.exe";

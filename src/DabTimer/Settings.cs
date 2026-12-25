@@ -11,9 +11,10 @@ namespace DabTimer
     {
         private const string FileName = "settings-v2.txt";
 
-        public int Heat = 30, Cooling = 40, Ready = 20, Volume = 30;
+        public int Heat = 30, Cooling = 60, Drop = 10, Dab = 20, Volume = 30;
+        public double Ready { get { return TimerEngine.ReadySeconds(Cooling); } }
         public bool AutoClose = false, Pinned = false, Muted = false;
-        public bool RingGlow = true;
+        public bool RingGlow = true, DrawerOpen = false;
         public string ColorA = "#4EACFF", ColorB = "#62F2CB";
         public string HeatSound = "heat", FinishSound = "finish", CompleteSound = "complete";
 
@@ -58,9 +59,16 @@ namespace DabTimer
                 if (legacy) return result;
 
                 result.Heat = ReadInt(values, "heat", 1, 300, result.Heat);
-                result.Cooling = ReadInt(values, "cooling", 1, 300, result.Cooling);
-                result.Ready = ReadInt(values, "ready", 1, 300, result.Ready);
+                // Early v2 stored Get Ready separately. Preserve the old total
+                // once, then save just the inclusive cooling duration.
+                if (values.ContainsKey("ready") && !values.ContainsKey("drop") && !values.ContainsKey("dab"))
+                    result.Cooling = ReadInt(values, "cooling", 1, 300, 40) + ReadInt(values, "ready", 1, 300, 20);
+                else
+                    result.Cooling = ReadInt(values, "cooling", 1, 600, result.Cooling);
+                result.Drop = ReadInt(values, "drop", 1, 300, result.Drop);
+                result.Dab = ReadInt(values, "dab", 1, 300, result.Dab);
                 bool flag;
+                if (values.TryGetValue("drawerOpen", out value) && Boolean.TryParse(value, out flag)) result.DrawerOpen = flag;
                 if (values.TryGetValue("ringGlow", out value) && Boolean.TryParse(value, out flag)) result.RingGlow = flag;
                 if (values.TryGetValue("autoClose", out value) && Boolean.TryParse(value, out flag)) result.AutoClose = flag;
                 if (values.TryGetValue("pinned", out value) && Boolean.TryParse(value, out flag)) result.Pinned = flag;
@@ -89,7 +97,7 @@ namespace DabTimer
 
         public void Save(string root)
         {
-            if (Heat < 1 || Heat > 300 || Cooling < 1 || Cooling > 300 || Ready < 1 || Ready > 300 ||
+            if (Heat < 1 || Heat > 300 || Cooling < 1 || Cooling > 600 || Drop < 1 || Drop > 300 || Dab < 1 || Dab > 300 ||
                 Volume < 0 || Volume > 100 || !ValidColor(ColorA) || !ValidColor(ColorB) ||
                 !SoundLibrary.ValidId(HeatSound) || !SoundLibrary.ValidId(FinishSound) || !SoundLibrary.ValidId(CompleteSound))
                 throw new InvalidDataException("Check timer durations, colors, and sound selections before saving.");
@@ -105,10 +113,12 @@ namespace DabTimer
                 {
                     writer.WriteLine("heat=" + Heat);
                     writer.WriteLine("cooling=" + Cooling);
-                    writer.WriteLine("ready=" + Ready);
+                    writer.WriteLine("drop=" + Drop);
+                    writer.WriteLine("dab=" + Dab);
                     writer.WriteLine("volume=" + Volume);
                     writer.WriteLine("autoClose=" + AutoClose);
                     writer.WriteLine("ringGlow=" + RingGlow);
+                    writer.WriteLine("drawerOpen=" + DrawerOpen);
                     writer.WriteLine("pinned=" + Pinned);
                     writer.WriteLine("muted=" + Muted);
                     writer.WriteLine("colorA=" + ColorA);
@@ -119,7 +129,14 @@ namespace DabTimer
                     writer.Flush();
                     file.Flush(true);
                 }
-                if (File.Exists(path)) File.Replace(temp, path, null);
+                if (File.Exists(path))
+                {
+                    // Keep the previous settings recoverable if replacement fails
+                    // after moving the original. Remove the backup only on success.
+                    string previous = temp + ".bak";
+                    File.Replace(temp, path, previous);
+                    File.Delete(previous);
+                }
                 else File.Move(temp, path);
                 temp = null;
             }

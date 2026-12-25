@@ -16,11 +16,7 @@ namespace DabTimer
         private void SetupAudio()
         {
             audio.Error += ShowMessage;
-            audio.Ended += delegate
-            {
-                SetPreview(-1);
-                if (waitingToClose && !disposed) exitTick.Start();
-            };
+            audio.Ended += () => SetPreview(-1);
             for (int i = 0; i < 3; i++)
             {
                 int index = i;
@@ -77,6 +73,7 @@ namespace DabTimer
 
         private void OpenPicker(int index)
         {
+            if (blackAt.HasValue) return;
             var button = Btn("Pick" + index);
             var menu = new ContextMenu { PlacementTarget = button, Placement = PlacementMode.Bottom,
                 MinWidth = 225, MaxHeight = 335, Background = Brush("#202733"), Foreground = Brushes.White,
@@ -101,7 +98,7 @@ namespace DabTimer
 
         private void Import(int index)
         {
-            CancelExit();
+            if (blackAt.HasValue) return;
             if (previewIndex >= 0) StopAudio();
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
@@ -128,7 +125,7 @@ namespace DabTimer
 
         private void PreviewSound(int index)
         {
-            CancelExit();
+            if (blackAt.HasValue) return;
             if (previewIndex == index) { StopAudio(); return; }
             if (Level == 0) { ShowMessage("Unmute and raise the volume to preview."); return; }
             SetPreview(index);

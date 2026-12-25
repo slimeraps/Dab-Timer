@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -9,7 +10,8 @@ namespace DabTimer
     internal sealed partial class Dashboard
     {
         private static readonly string[] Names = { "Heat", "Cooling", "Get ready", "Drop dab", "Dab time" };
-        private static readonly string[] ColorsForRows = { "#FF9D66", "#76C8FF", "#E3BDFF", "#FF92BC", "#67E5C3" };
+        // Original 1.2 foreground colors. Get Ready and Drop Dab share pink.
+        private static readonly string[] ColorsForRows = { "#FF6118", "#90DFFF", "#FFA6C9", "#FFA6C9", "#90DFFF" };
         private static readonly string[] Symbols = {
             "M11,2 C11,7 5,8 5,14 A7,7 0 1 0 19,14 C19,10 17,8 16,7 Q16,10 14,11 Q15,6 11,2Z M10,20 Q8,17 12,13 Q16,17 14,20",
             "M12,2 V22 M3.3,7 L20.7,17 M3.3,17 L20.7,7 M9,4 L12,7 15,4 M9,20 L12,17 15,20 M4,10 L7.5,9.5 7,6 M17,6 L16.5,9.5 20,10 M4,14 L7.5,14.5 7,18 M17,18 L16.5,14.5 20,14",
@@ -22,14 +24,16 @@ namespace DabTimer
 
         private void Configure()
         {
-            engine.Configure(settings.Heat, settings.Cooling, settings.Ready);
-            dial.SetColors(Brush(settings.ColorA).Color, Brush(settings.ColorB).Color);
+            engine.Configure(settings.Heat, settings.Cooling, settings.Drop, settings.Dab);
+            palette.Configure(Brush(settings.ColorA).Color, Brush(settings.ColorB).Color);
             dial.ShowGlow(settings.RingGlow);
-            int[] durations = { settings.Heat, settings.Cooling, settings.Ready, 10, 20 };
+            double[] durations = { settings.Heat, settings.Cooling - settings.Ready, settings.Ready, settings.Drop, settings.Dab };
             for (int i = 0; i < 5; i++)
             {
                 if (rows[i] == null) BuildRow(i);
-                times[i].Text = Clock(durations[i]);
+                // Each fifth is an exact number of tenths, including subsecond phases.
+                int tenths = (int)Math.Round(durations[i] * 10);
+                times[i].Text = Clock(tenths / 10) + (tenths % 10 == 0 ? "" : "." + (tenths % 10));
             }
             lastState = null;
             Refresh();
@@ -64,7 +68,7 @@ namespace DabTimer
                 rows[i].Background = Brush(active ? "#18" + rgb : "#191F28");
                 rows[i].BorderBrush = Brush(active ? "#B0" + rgb : "#262E3A");
                 rows[i].Opacity = current > i && Active ? 0.57 : 1;
-                times[i].Foreground = Brush(active ? ColorsForRows[i] : "#BDCAD9");
+                times[i].Foreground = active ? palette.Ink : Brush("#BDCAD9");
             }
         }
 
@@ -97,7 +101,8 @@ namespace DabTimer
             Label("Validation").Text = "";
             Find<TextBox>("HeatSeconds").Text = values.Heat.ToString();
             Find<TextBox>("CoolingSeconds").Text = values.Cooling.ToString();
-            Find<TextBox>("ReadySeconds").Text = values.Ready.ToString();
+            Find<TextBox>("DropSeconds").Text = values.Drop.ToString();
+            Find<TextBox>("DabSeconds").Text = values.Dab.ToString();
             Find<TextBox>("ColorA").Text = values.ColorA;
             Find<TextBox>("ColorB").Text = values.ColorB;
         }
@@ -121,19 +126,36 @@ namespace DabTimer
             };
         }
 
-        private bool Duration(string name, out int seconds)
+        private void SetupDurations()
         {
-            return int.TryParse(Find<TextBox>(name + "Seconds").Text, out seconds) && seconds >= 1 && seconds <= 300;
+            Find<TextBox>("CoolingSeconds").TextChanged += delegate
+            {
+                int cooling;
+                Label("ReadySummary").Text = Duration("Cooling", 600, out cooling)
+                    ? TimerEngine.ReadySeconds(cooling).ToString("0.#", CultureInfo.InvariantCulture) + " s"
+                    : "—";
+            };
+        }
+
+        private bool Duration(string name, int maximum, out int seconds)
+        {
+            return int.TryParse(Find<TextBox>(name + "Seconds").Text, NumberStyles.None,
+                CultureInfo.InvariantCulture, out seconds) && seconds >= 1 && seconds <= maximum;
         }
 
         private void Apply()
         {
             if (Active || !editing) return;
-            int heat, cooling, ready;
+            int heat, cooling, drop, dab;
             string a = Find<TextBox>("ColorA").Text, b = Find<TextBox>("ColorB").Text;
-            if (!Duration("Heat", out heat) || !Duration("Cooling", out cooling) || !Duration("Ready", out ready))
+            if (!Duration("Cooling", 600, out cooling))
             {
-                Label("Validation").Text = "Each phase needs 1 to 300 whole seconds.";
+                Label("Validation").Text = "Cooling needs 1 to 600 whole seconds.";
+                return;
+            }
+            if (!Duration("Heat", 300, out heat) || !Duration("Drop", 300, out drop) || !Duration("Dab", 300, out dab))
+            {
+                Label("Validation").Text = "Use 1 to 300 whole seconds for Heat, Drop dab and Dab time.";
                 return;
             }
             if (!Settings.ValidColor(a) || !Settings.ValidColor(b))
@@ -143,7 +165,8 @@ namespace DabTimer
             }
             settings.Heat = heat;
             settings.Cooling = cooling;
-            settings.Ready = ready;
+            settings.Drop = drop;
+            settings.Dab = dab;
             settings.ColorA = a;
             settings.ColorB = b;
             Configure();
