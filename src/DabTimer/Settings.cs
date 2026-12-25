@@ -13,6 +13,7 @@ namespace DabTimer
 
         public int Heat = 30, Cooling = 40, Ready = 20, Volume = 30;
         public bool AutoClose = false, Pinned = false, Muted = false;
+        public bool RingGlow = true;
         public string ColorA = "#4EACFF", ColorB = "#62F2CB";
         public string HeatSound = "heat", FinishSound = "finish", CompleteSound = "complete";
 
@@ -60,6 +61,7 @@ namespace DabTimer
                 result.Cooling = ReadInt(values, "cooling", 1, 300, result.Cooling);
                 result.Ready = ReadInt(values, "ready", 1, 300, result.Ready);
                 bool flag;
+                if (values.TryGetValue("ringGlow", out value) && Boolean.TryParse(value, out flag)) result.RingGlow = flag;
                 if (values.TryGetValue("autoClose", out value) && Boolean.TryParse(value, out flag)) result.AutoClose = flag;
                 if (values.TryGetValue("pinned", out value) && Boolean.TryParse(value, out flag)) result.Pinned = flag;
                 if (values.TryGetValue("muted", out value) && Boolean.TryParse(value, out flag)) result.Muted = flag;
@@ -106,6 +108,7 @@ namespace DabTimer
                     writer.WriteLine("ready=" + Ready);
                     writer.WriteLine("volume=" + Volume);
                     writer.WriteLine("autoClose=" + AutoClose);
+                    writer.WriteLine("ringGlow=" + RingGlow);
                     writer.WriteLine("pinned=" + Pinned);
                     writer.WriteLine("muted=" + Muted);
                     writer.WriteLine("colorA=" + ColorA);

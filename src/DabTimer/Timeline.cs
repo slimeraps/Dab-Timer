@@ -24,6 +24,7 @@ namespace DabTimer
         {
             engine.Configure(settings.Heat, settings.Cooling, settings.Ready);
             dial.SetColors(Brush(settings.ColorA).Color, Brush(settings.ColorB).Color);
+            dial.ShowGlow(settings.RingGlow);
             int[] durations = { settings.Heat, settings.Cooling, settings.Ready, 10, 20 };
             for (int i = 0; i < 5; i++)
             {

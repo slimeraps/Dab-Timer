@@ -14,9 +14,15 @@ namespace DabTimer
         private const int Radius = 162;
         private Path arc;
         private Ellipse bead;
+        private Ellipse halo;
         private double last = -1;
 
         public Dial(Canvas host) { canvas = host; }
+
+        public void ShowGlow(bool visible)
+        {
+            halo.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        }
 
         private void Add(UIElement element, double x, double y)
         {
@@ -45,7 +51,18 @@ namespace DabTimer
             gradient.StartPoint = new Point(132, 335);
             gradient.EndPoint = new Point(375, 74);
 
-            // Draw only the timer over the solid black OBS key. No face fill, glow or artwork.
+            // Confine the halo to the outer rim. The center and crop edges stay pure black.
+            const int haloRadius = 178;
+            var mask = new RadialGradientBrush();
+            mask.GradientStops.Add(new GradientStop(Colors.Transparent, 164.0 / haloRadius));
+            mask.GradientStops.Add(new GradientStop(Color.FromArgb(92, 0, 0, 0), 166.0 / haloRadius));
+            mask.GradientStops.Add(new GradientStop(Color.FromArgb(34, 0, 0, 0), 170.0 / haloRadius));
+            mask.GradientStops.Add(new GradientStop(Color.FromArgb(8, 0, 0, 0), 174.0 / haloRadius));
+            mask.GradientStops.Add(new GradientStop(Colors.Transparent, 1));
+            halo = new Ellipse { Width = haloRadius * 2, Height = haloRadius * 2, OpacityMask = mask,
+                Fill = new LinearGradientBrush(a, b, new Point(.16, .86), new Point(.84, .14)) };
+            Add(halo, center.X - haloRadius, center.Y - haloRadius);
+
             var track = new Ellipse { Width = 332, Height = 332, StrokeThickness = 8,
                 Stroke = new SolidColorBrush(Color.FromRgb(40, 52, 64)) };
             Add(track, center.X - 166, center.Y - 166);

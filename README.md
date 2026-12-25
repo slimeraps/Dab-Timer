@@ -23,7 +23,9 @@ Drag the title bar to move the window. In the editor, press Enter to apply or Es
 
 ## OBS capture
 
-The area inside and around the dial is solid black (`#000000`) in every phase. Dial colors affect only the ring and marker. For an 896 × 584 capture, crop 74 px from the left, 89 px from the top, 462 px from the right and 135 px from the bottom. This leaves a centered 360 × 360 timer. Scale the margins proportionally for a larger or smaller source. Use F8 to check the overlay through the full cycle.
+The center and the space outside the timer are solid black (`#000000`). A narrow halo follows the ring colors. Toggle **Ring glow** in the Timeline panel to remove it immediately, even mid-session. The app remembers your choice. No side waves appear in either mode.
+
+For an 896 × 584 capture, crop 74 px from the left, 89 px from the top, 462 px from the right and 135 px from the bottom. This leaves a centered 360 × 360 timer. Scale the margins proportionally for a larger or smaller source. Use F8 to check the overlay through the full cycle.
 
 ## Timeline
 

@@ -162,7 +162,10 @@
                 <StackPanel x:Name="PostRows"/>
               </StackPanel>
               <Border VerticalAlignment="Bottom" BorderBrush="{StaticResource Stroke}" BorderThickness="0,1,0,0" Height="44" Padding="1,10,1,0">
-                <CheckBox x:Name="AutoClose" Content="Close after session" ToolTip="Close after the last sound plays. Test cycles always stay open."/>
+                <Grid>
+                  <CheckBox x:Name="RingGlow" Content="Ring glow" HorizontalAlignment="Left" Width="118" ToolTip="Turn off for a pure black OBS background"/>
+                  <CheckBox x:Name="AutoClose" Content="Close after session" HorizontalAlignment="Right" Width="177" ToolTip="Close after the last sound plays. Test cycles always stay open."/>
+                </Grid>
               </Border>
             </Grid>
             <StackPanel x:Name="Sounds" Visibility="Collapsed" Grid.Row="1" Margin="0,23,0,0">

@@ -89,6 +89,14 @@ namespace DabTimer
             SetupColors("B");
             SetupAudio();
             dial = new Dial(Find<Canvas>("Orbit"));
+            var glow = Find<CheckBox>("RingGlow");
+            glow.IsChecked = settings.RingGlow;
+            glow.Click += delegate
+            {
+                settings.RingGlow = glow.IsChecked == true;
+                dial.ShowGlow(settings.RingGlow);
+                Save();
+            };
             engine.HeatEnded += () => Cue(0);
             engine.TimerEnded += () => Cue(1);
             engine.SessionEnded += delegate

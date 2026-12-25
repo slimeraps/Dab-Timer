@@ -36,16 +36,21 @@ namespace DabTimer
             }
             var pixels = new uint[360 * 360];
             image.CopyPixels(new Int32Rect(74, 89, 360, 360), pixels, 360 * 4, 0);
+            bool glow = ((CheckBox)window.FindName("RingGlow")).IsChecked == true;
+            int litOutside = 0;
             for (int y = 0; y < 360; ++y)
             for (int x = 0; x < 360; ++x)
             {
                 double dx = x - 179.5, dy = y - 179.5;
                 double r = Math.Sqrt(dx * dx + dy * dy);
-                if ((r >= 134 && r < 148) || (r >= 152 && r < 172)) continue; // ticks, arc and marker
-                if (pixels[y * 360 + x] != 0xFF000000u)
-                    throw new Exception(String.Format("OBS {0}: unexpected background #{1:X8} at ({2},{3})",
-                        state, pixels[y * 360 + x], x + 74, y + 89));
+                if (pixels[y * 360 + x] == 0xFF000000u) continue;
+                if (r >= 171 && r < 179) ++litOutside;
+                if ((r >= 134 && r < 148) || (r >= 152 && r < (glow ? 179 : 171))) continue;
+                throw new Exception(String.Format("OBS {0}: unexpected background #{1:X8} at ({2},{3})",
+                    state, pixels[y * 360 + x], x + 74, y + 89));
             }
+            if (state == "timer") Require(glow && litOutside > 0, "Default ring glow missing");
+            if (!glow) Require(litOutside == 0, "Glow leaked into OBS capture");
         }
 
         private static void Capture(Window window, string state)
@@ -90,6 +95,14 @@ namespace DabTimer
                 };
                 Require(label("Digits") == "01:30", "Initial time");
                 Capture(window, "timer");
+                var ringGlow = (CheckBox)window.FindName("RingGlow");
+                ringGlow.IsChecked = false;
+                click("RingGlow");
+                Require(!Settings.Load(root).RingGlow, "Save disabled ring glow");
+                Capture(window, "no-glow");
+                ringGlow.IsChecked = true;
+                click("RingGlow");
+                Require(Settings.Load(root).RingGlow, "Save enabled ring glow");
                 click("SoundsTab");
                 Require(((FrameworkElement)window.FindName("Sounds")).Visibility == Visibility.Visible, "Sounds tab");
                 Capture(window, "sounds");
@@ -134,6 +147,8 @@ namespace DabTimer
                 click("Primary");
                 Require(timer.Phase == Stage.Starting, "Restart");
                 click("Reset");
+                ringGlow.IsChecked = false;
+                click("RingGlow");
                 press(Key.F8);
                 Require(timer.Preview && timer.Phase == Stage.Starting, "F8 starts test");
                 Capture(window, "starting");
