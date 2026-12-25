@@ -97,8 +97,6 @@ namespace DabTimer
             Click("Cancel", () => SelectPanel("Timeline"));
             Click("Defaults", () => FillFields(new Settings()));
             SetupDurations();
-            SetupColors("A");
-            SetupColors("B");
             SetupAudio();
             dial = new Dial(Find<Canvas>("Orbit"), palette);
             foreach (string name in new[] { "State", "Digits", "BigPhase" })
@@ -253,39 +251,39 @@ namespace DabTimer
             if (disposed) return;
             palette.Advance(now);
             bool post = engine.Phase == Stage.Drop || engine.Phase == Stage.Dab;
-            dial.SetProgress(post ? engine.PhaseProgress : engine.Progress);
-            string digits = engine.Phase == Stage.Idle || post ? String.Empty : Clock(engine.SecondsLeft);
+            bool sweeping = engine.Phase == Stage.Starting;
+            dial.SetProgress(sweeping || post ? engine.PhaseProgress : engine.Progress, sweeping);
+            string digits = engine.Phase == Stage.Idle || sweeping || post ? String.Empty : Clock(engine.SecondsLeft);
             if (Label("Digits").Text != digits) Label("Digits").Text = digits;
             string stateKey = engine.Phase.ToString() + engine.Paused + engine.Preview;
             if (lastState != stateKey)
             {
-                UpdatePhase(post, stateKey, now);
+                UpdatePhase(sweeping, post, stateKey, now);
             }
-            bool fading = palette.Fading || (blackAt.HasValue && engine.Preview) ||
+            bool animating = (sweeping && !engine.Paused) || palette.Fading || (blackAt.HasValue && engine.Preview) ||
                 (settings.AutoClose && engine.Phase == Stage.Dab && !engine.Paused &&
                     (engine.Preview || engine.PhaseSecondsLeft <= FadeSeconds));
-            var interval = fading ? TransitionFrame : CountdownFrame;
+            var interval = animating ? TransitionFrame : CountdownFrame;
             if (uiTick.Interval != interval) uiTick.Interval = interval;
-            if (fading || blackAt.HasValue || (Active && !engine.Paused))
+            if (animating || blackAt.HasValue || (Active && !engine.Paused))
             {
                 if (!uiTick.IsEnabled) uiTick.Start();
             }
             else uiTick.Stop();
         }
 
-        private void UpdatePhase(bool post, string stateKey, long now)
+        private void UpdatePhase(bool sweeping, bool post, string stateKey, long now)
         {
             lastState = stateKey;
             int index = (int)engine.Phase - (int)Stage.Heat;
             // Keep the capture area black without hiding the controls or changing the crop.
             bool idle = engine.Phase == Stage.Idle;
             Find<Grid>("Face").Visibility = idle ? Visibility.Hidden : Visibility.Visible;
-            if (idle) palette.Reset();
-            else if (engine.Phase == Stage.Starting) palette.Select(null, now);
+            Find<Grid>("Readout").Visibility = sweeping ? Visibility.Hidden : Visibility.Visible;
+            if (idle || sweeping) palette.Reset(Brush(Pink).Color);
             else palette.Select(engine.Phase == Stage.Complete ? Colors.White : Brush(ColorsForRows[index]).Color, now);
-            string state = idle || post ? String.Empty :
+            string state = idle || sweeping || post ? String.Empty :
                 engine.Paused ? "Paused" :
-                engine.Phase == Stage.Starting ? "Starting" :
                 engine.Phase == Stage.Complete ? (engine.Preview ? "Test complete" : "Complete") : Names[index];
             Label("State").Text = state.ToUpperInvariant();
             Find<StackPanel>("CountdownReadout").Visibility = post ? Visibility.Collapsed : Visibility.Visible;

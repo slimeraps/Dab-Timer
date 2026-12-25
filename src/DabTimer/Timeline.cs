@@ -11,7 +11,8 @@ namespace DabTimer
     {
         private static readonly string[] Names = { "Heat", "Cooling", "Get ready", "Drop dab", "Dab time" };
         private const string ReadyColor = "#FFE9A6";
-        private static readonly string[] ColorsForRows = { "#FF6118", "#90DFFF", ReadyColor, "#FFA6C9", "#90DFFF" };
+        private const string Pink = "#FFA6C9";
+        private static readonly string[] ColorsForRows = { "#FF6118", "#90DFFF", ReadyColor, Pink, "#90DFFF" };
         private static readonly string[] Symbols = {
             "M11,2 C11,7 5,8 5,14 A7,7 0 1 0 19,14 C19,10 17,8 16,7 Q16,10 14,11 Q15,6 11,2Z M10,20 Q8,17 12,13 Q16,17 14,20",
             "M12,2 V22 M3.3,7 L20.7,17 M3.3,17 L20.7,7 M9,4 L12,7 15,4 M9,20 L12,17 15,20 M4,10 L7.5,9.5 7,6 M17,6 L16.5,9.5 20,10 M4,14 L7.5,14.5 7,18 M17,18 L16.5,14.5 20,14",
@@ -25,7 +26,6 @@ namespace DabTimer
         private void Configure()
         {
             engine.Configure(settings.Heat, settings.Cooling, settings.Drop, settings.Dab);
-            palette.Configure(Brush(settings.ColorA).Color, Brush(settings.ColorB).Color);
             dial.ShowGlow(settings.RingGlow);
             double[] durations = { settings.Heat, settings.Cooling - settings.Ready, settings.Ready, settings.Drop, settings.Dab };
             for (int i = 0; i < 5; i++)
@@ -103,27 +103,6 @@ namespace DabTimer
             Find<TextBox>("CoolingSeconds").Text = values.Cooling.ToString();
             Find<TextBox>("DropSeconds").Text = values.Drop.ToString();
             Find<TextBox>("DabSeconds").Text = values.Dab.ToString();
-            Find<TextBox>("ColorA").Text = values.ColorA;
-            Find<TextBox>("ColorB").Text = values.ColorB;
-        }
-
-        private void SetupColors(string slot)
-        {
-            var box = Find<TextBox>("Color" + slot);
-            var swatch = Btn("Swatch" + slot);
-            box.TextChanged += delegate
-            {
-                if (Settings.ValidColor(box.Text)) swatch.Background = Brush(box.Text);
-            };
-            swatch.Click += delegate
-            {
-                using (var chooser = new System.Windows.Forms.ColorDialog { FullOpen = true })
-                {
-                    if (Settings.ValidColor(box.Text)) chooser.Color = System.Drawing.ColorTranslator.FromHtml(box.Text);
-                    if (chooser.ShowDialog() == System.Windows.Forms.DialogResult.OK)
-                        box.Text = String.Format("#{0:X2}{1:X2}{2:X2}", chooser.Color.R, chooser.Color.G, chooser.Color.B);
-                }
-            };
         }
 
         private void SetupDurations()
@@ -148,7 +127,6 @@ namespace DabTimer
         {
             if (Active || !editing) return;
             int heat, cooling, drop, dab;
-            string a = Find<TextBox>("ColorA").Text, b = Find<TextBox>("ColorB").Text;
             if (!Duration("Cooling", 600, out cooling))
             {
                 Label("Validation").Text = "Cooling needs 1 to 600 whole seconds.";
@@ -159,17 +137,10 @@ namespace DabTimer
                 Label("Validation").Text = "Use 1 to 300 whole seconds for Heat, Drop dab and Dab time.";
                 return;
             }
-            if (!Settings.ValidColor(a) || !Settings.ValidColor(b))
-            {
-                Label("Validation").Text = "Enter two hex colors, such as #62F2CB.";
-                return;
-            }
             settings.Heat = heat;
             settings.Cooling = cooling;
             settings.Drop = drop;
             settings.Dab = dab;
-            settings.ColorA = a;
-            settings.ColorB = b;
             Configure();
             SelectPanel("Timeline");
             Save();

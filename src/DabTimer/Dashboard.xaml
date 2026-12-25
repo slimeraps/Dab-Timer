@@ -164,7 +164,7 @@
               <StackPanel>
                 <Grid Height="44">
                   <TextBlock Text="Countdown" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                  <Button x:Name="Edit" HorizontalAlignment="Right" Height="32" Padding="8,0" Foreground="{StaticResource Accent}" ToolTip="Edit timing and colors">
+                  <Button x:Name="Edit" HorizontalAlignment="Right" Height="32" Padding="8,0" Foreground="{StaticResource Accent}" ToolTip="Edit timing">
                     <StackPanel Orientation="Horizontal"><Path Width="17" Height="16" Style="{StaticResource Line}" Data="M1,4 L4,4 M8,4 L15,4 M1,12 L9,12 M13,12 L15,12 M4,4 A2,2 0 1 1 8,4 A2,2 0 1 1 4,4 M9,12 A2,2 0 1 1 13,12 A2,2 0 1 1 9,12" Margin="0,0,7,0"/><TextBlock Text="Edit" FontSize="13"/></StackPanel>
                   </Button>
                 </Grid>
@@ -309,13 +309,6 @@
                     <TextBox x:Name="DabSeconds" MaxLength="3" AutomationProperties.Name="Dab time duration in seconds" ToolTip="1 to 300 seconds"/>
                   </StackPanel>
                 </UniformGrid>
-                <TextBlock Text="Starting ring gradient" FontSize="16" FontWeight="SemiBold" Margin="0,18,0,10"/>
-                <Grid>
-                  <Button x:Name="SwatchA" Width="33" Height="33" HorizontalAlignment="Left" ToolTip="Pick first color" AutomationProperties.Name="First color"/>
-                  <TextBox x:Name="ColorA" HorizontalAlignment="Left" Width="117" Margin="42,0,0,0" MaxLength="7" AutomationProperties.Name="First hex color"/>
-                  <Button x:Name="SwatchB" Width="33" Height="33" HorizontalAlignment="Right" Margin="0,0,126,0" ToolTip="Pick second color" AutomationProperties.Name="Second color"/>
-                  <TextBox x:Name="ColorB" HorizontalAlignment="Right" Width="117" MaxLength="7" AutomationProperties.Name="Second hex color"/>
-                </Grid>
               </StackPanel>
               <TextBlock x:Name="Validation" Grid.Row="1" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="13" Foreground="#FFAE8E"/>
               <Grid Grid.Row="2">

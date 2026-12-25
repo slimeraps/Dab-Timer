@@ -153,10 +153,28 @@ namespace DabTimer
                         state + " idle text");
                     Capture(window, state, idle: true);
                 };
+                var readout = (FrameworkElement)window.FindName("Readout");
+                Action<string, bool> checkStarting = (state, preview) =>
+                {
+                    Require(timer.Phase == Stage.Starting && timer.Preview == preview, state + " lead-in");
+                    Require(readout.Visibility == Visibility.Hidden && label("State") == "" &&
+                        label("Digits") == "" && label("BigPhase") == "", state + " text during sweep");
+                };
+                Action<string> checkHeat = digits =>
+                {
+                    Require(timer.Phase == Stage.Heat && readout.Visibility == Visibility.Visible &&
+                        label("State") == "HEAT" && label("Digits") == digits, "Heat should show " + digits);
+                };
                 checkDrawer(false);
                 checkIdle("timer", 90);
                 click("Primary");
-                Require(timer.Phase == Stage.Starting && label("Digits") == "01:30", "Start shows countdown");
+                checkStarting("Start", false);
+                now = 999;
+                app.Refresh();
+                checkStarting("Last lead-in millisecond", false);
+                now = 1000;
+                app.Refresh();
+                checkHeat("01:30");
                 Capture(window, "first-start");
                 click("Reset");
                 checkIdle("first-reset", 90);
@@ -184,13 +202,19 @@ namespace DabTimer
                 click("DrawerToggle");
                 // Sample a real test cycle with the standard durations and sound muted.
                 press(Key.F8);
-                Require(timer.Preview && timer.Phase == Stage.Starting && label("Digits") == "01:30", "F8 shows countdown");
-                Capture(window, "f8-start");
+                checkStarting("F8", true);
+                long previewStart = now;
                 int previous = -1;
                 for (int t = 0; t <= 11500; t += 20)
                 {
-                    now = t;
+                    now = previewStart + t;
                     app.Refresh();
+                    if (t < 1000) checkStarting("F8", true);
+                    if (t == 1000)
+                    {
+                        checkHeat("01:30");
+                        Capture(window, "f8-start");
+                    }
                     var ink = (SolidColorBrush)((TextBlock)window.FindName("State")).Foreground;
                     foreach (string name in new[] { "Digits", "BigPhase" })
                         Require(ink.Color == ((SolidColorBrush)((TextBlock)window.FindName(name)).Foreground).Color,
@@ -215,7 +239,7 @@ namespace DabTimer
                 }
                 click("Reset");
                 checkIdle("reset-after-test", 90);
-                now = 12000;
+                now += 500;
                 app.Refresh();
                 checkIdle("settled-reset", 90);
                 // Enter the phase before sampling its settled color after a long time jump.
@@ -227,9 +251,11 @@ namespace DabTimer
                     app.Refresh();
                 };
                 click("Primary");
-                Require(timer.Phase == Stage.Starting && label("Digits") == "01:30", "Start after reset");
+                checkStarting("Start after reset", false);
+                advance(1000);
+                checkHeat("01:30");
                 Capture(window, "start-after-reset");
-                advance(14500);
+                advance(13500);
                 Require(timer.Phase == Stage.Heat && label("Digits") == "01:17", "Heat");
                 Capture(window, "heat");
                 click("DrawerToggle");
@@ -259,27 +285,29 @@ namespace DabTimer
                 click("Apply");
                 checkIdle("invalid-settings", 90);
                 heat.Text = "45";
-                ((TextBox)window.FindName("ColorA")).Text = "#FF6600";
-                ((TextBox)window.FindName("ColorB")).Text = "#DD44FF";
                 click("Apply");
                 Require(Settings.Load(root).Heat == 45, "Apply timing and save");
                 checkIdle("applied-settings", 105);
                 click("Primary");
-                Require(label("Digits") == "01:45", "Applied timing on start");
+                checkStarting("Custom start", false);
+                advance(1000);
+                checkHeat("01:45");
                 Capture(window, "start-custom");
-                now += 136000;
+                now += 135000;
                 app.Refresh();
                 Require(timer.Phase == Stage.Complete && label("Digits") == "00:00", "Complete");
                 click("Primary");
-                Require(timer.Phase == Stage.Starting, "Restart");
+                checkStarting("Restart", false);
                 click("Reset");
                 checkIdle("reset-custom", 105);
                 ringGlow.IsChecked = false;
                 click("RingGlow");
                 press(Key.F8);
-                Require(timer.Preview && timer.Phase == Stage.Starting, "F8 starts test");
+                checkStarting("Custom F8", true);
+                advance(1000);
+                checkHeat("01:45");
                 Capture(window, "starting");
-                advance(1500);
+                advance(500);
                 Capture(window, "preview");
                 Require(timer.Phase == Stage.Heat, "First preview stage");
                 press(Key.Space);
@@ -287,6 +315,7 @@ namespace DabTimer
                 press(Key.F8);
                 checkIdle("cancel-f8", 105);
                 click("Test");
+                checkStarting("Test button", true);
                 foreach (Stage stage in new[] { Stage.Heat, Stage.Cooling, Stage.Ready, Stage.Drop, Stage.Dab, Stage.Complete })
                 {
                     advance(stage == Stage.Heat ? 1500 : 2000);
@@ -294,8 +323,9 @@ namespace DabTimer
                     Capture(window, "test-" + stage);
                 }
                 press(Key.Space);
+                checkStarting("Space", false);
                 press(Key.F8);
-                Require(!timer.Preview && timer.Phase == Stage.Starting, "F8 must not replace a running timer");
+                checkStarting("F8 must not replace a running timer", false);
                 press(Key.R);
                 checkIdle("keyboard-reset", 105);
                 click("DrawerToggle");

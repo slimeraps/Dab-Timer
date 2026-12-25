@@ -46,6 +46,41 @@ namespace DabTimer
                 throw new Exception(stage + " " + name + " did not render in " + expected);
         }
 
+        private static readonly Color Pink = Color.FromRgb(255, 166, 201);
+
+        private static void CheckSweep(uint[] pixels, Int32Rect crop, double progress, bool glow)
+        {
+            double scale = crop.Width / 360.0;
+            int cx = crop.X + crop.Width / 2, cy = crop.Y + crop.Height / 2;
+            // No text, ticks, white bead or unlit track should appear from black.
+            for (int y = crop.Y; y < crop.Y + crop.Height; y++)
+            for (int x = crop.X; x < crop.X + crop.Width; x++)
+            {
+                uint pixel = pixels[y * Width + x];
+                if (pixel == 0xFF000000u) continue;
+                double dx = x + .5 - cx, dy = y + .5 - cy;
+                double r = Math.Sqrt(dx * dx + dy * dy) / scale;
+                if (progress == 0 || r < (glow ? 145 : 157) || r >= (glow ? 179 : 167) ||
+                    !Matches(pixel, Pink, (pixel >> 16 & 255) / 255.0))
+                    throw new Exception(String.Format("Sweep {0} unexpected #{1:X8} at ({2},{3})", progress, pixel, x, y));
+            }
+            // Sample between the quarter-turn boundaries, clear of the rounded caps.
+            for (int i = 0; i < 32; i++)
+            {
+                double turn = (i + .5) / 32, angle = turn * 2 * Math.PI;
+                bool lit = turn < progress;
+                foreach (int radius in new[] { 162, 170 })
+                {
+                    int x = (int)(cx + scale * radius * Math.Sin(angle));
+                    int y = (int)(cy - scale * radius * Math.Cos(angle));
+                    uint pixel = pixels[y * Width + x];
+                    bool expected = lit && (radius == 162 || glow);
+                    if (expected != (pixel != 0xFF000000u) || (lit && radius == 162 && !Matches(pixel, Pink, 1)))
+                        throw new Exception(String.Format("Sweep {0} at turn {1}, radius {2} got #{3:X8}", progress, turn, radius, pixel));
+                }
+            }
+        }
+
         private static void CheckDial(uint[] pixels, Int32Rect crop, double progress, Stage stage, Color color, bool glow)
         {
             double scale = crop.Width / 360.0;
@@ -124,12 +159,34 @@ namespace DabTimer
                 window = app.Window;
                 var surface = (FrameworkElement)window.FindName("Surface");
                 var toggle = (CheckBox)window.FindName("RingGlow");
-                timer.StartPreview();
+                timer.Start();
                 app.Refresh();
-                CheckDial(Render(surface), crop, 0, Stage.Starting, Colors.White, false);
+                CheckSweep(Render(surface), crop, 0, false);
+                now = 250;
+                timer.Pause();
+                app.Refresh();
+                now += 1200;
+                app.Refresh();
+                CheckSweep(Render(surface), crop, .25, false);
+                timer.Resume();
+                now += 250;
+                app.Refresh();
+                CheckSweep(Render(surface), crop, .5, false);
                 toggle.IsChecked = true;
                 toggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-                CheckDial(Render(surface), crop, 0, Stage.Starting, Colors.White, true);
+                CheckSweep(Render(surface), crop, .5, true);
+                timer.Reset();
+                app.Refresh();
+                CheckSweep(Render(surface), crop, 0, true);
+
+                long previewStart = now;
+                timer.StartPreview();
+                foreach (int ms in new[] { 0, 250, 500, 750, 999 })
+                {
+                    now = previewStart + ms;
+                    app.Refresh();
+                    CheckSweep(Render(surface), crop, ms / 1000.0, true);
+                }
                 Stage[] stages = { Stage.Heat, Stage.Cooling, Stage.Ready, Stage.Drop, Stage.Dab };
                 string[] hues = { "#FF6118", "#90DFFF", "#FFE9A6", "#FFA6C9", "#90DFFF" };
                 var summary = (TextBlock)window.FindName("ReadySummary");
@@ -137,8 +194,13 @@ namespace DabTimer
                     throw new Exception("Get ready editor color does not match the dial.");
                 for (int i = 0; i < stages.Length; i++)
                 {
-                    now = 1000 + i * 2000;
+                    now = previewStart + 1000 + i * 2000;
                     app.Refresh();
+                    if (i == 0)
+                    {
+                        if (timer.Phase != Stage.Heat) throw new Exception("Heat did not begin after one turn.");
+                        CheckDial(Render(surface), crop, 0, Stage.Heat, Pink, true);
+                    }
                     now += 500; // Let the 400 ms transition settle using the injected clock.
                     app.Refresh();
                     if (timer.Phase != stages[i]) throw new Exception("Expected preview stage " + stages[i]);
