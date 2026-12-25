@@ -1,136 +1,67 @@
-# Dab Timer
+# WAV WRLD Dab Timer 2.0
 
-Dab Timer is a compact native Windows desktop timer built for a 90-second dab
-flow.
+A small offline Windows timer with a countdown dial, a five-phase timeline and three independent sound cues. Built in C# with WPF for Windows 10 and 11 x64 with .NET Framework 4.8.
 
-## Features
+![Dab Timer at rest](docs/timer.png)
 
-- 90-second main countdown with a 1-second start delay.
-- HEAT, COOLING, GET READY, DROP DAB, and DAB TIME phases.
-- Sound cues for heat completion and timer completion.
-- Borderless custom window with a small top-right close button.
-- Drag-to-move support from the background and large timer text.
-- WAV WRLD app icon embedded into the executable and taskbar window.
-- Custom gradient background.
-- Default gradient starts as dark gray and blue.
-- Smooth phase text transitions.
-- DROP DAB and DAB TIME slide into the timer's place and take over the screen
-  when the countdown ends.
-- Smooth gradient fades when colors change.
-- Single centered Start/Stop control.
-- Bottom-left `+` button for opening gradient color controls.
-- Larger transparent RGB sliders for both gradient colors.
-- Hex color fields for typing, selecting, or copying the current gradient colors.
-- Bottom-right speaker button for opening sound volume controls.
-- Vertical sound volume slider with a 30% default.
-- Saved color and volume preferences at `%APPDATA%\DabTimer\settings.txt`.
+## Try it
 
-## Build
+Run [Dab Timer.exe](dist/Dab%20Timer.exe) directly or close any previous version and run [DabTimerSetup-2.0.exe](release/DabTimerSetup-2.0.exe). Setup installs for the current user in `%LOCALAPPDATA%\Programs\Dab Timer`, creates shortcuts, and registers an uninstaller. Installing is optional. These builds are unsigned.
 
-This project builds with the Windows .NET Framework C# compiler that ships with
-Windows:
+Press **F8** with the window focused or click **Test cycle**. A one-second lead-in and two seconds per phase let you check all five states and all three alert selections in 11 seconds. The readout moves through your configured times at an accelerated rate. Press F8 again to cancel. A test never replaces a running session or closes the app. Longer previews can be cut short by the next alert.
 
-```powershell
-C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /target:winexe /platform:x64 /optimize+ /win32icon:"assets\app.ico" /out:"dist\Dab Timer.exe" /resource:"assets\app.ico,DabTimer.Assets.app.ico" /resource:"assets\heat_finished.wav,DabTimer.Assets.heat_finished.wav" /resource:"assets\timer_finished.wav,DabTimer.Assets.timer_finished.wav" "src\DabTimer\Program.cs"
-```
+| Control | Action |
+| --- | --- |
+| Space | Start, pause or resume |
+| R | Stop playback and return to the beginning |
+| F8 | Start or cancel a test cycle |
+| Pin | Keep the window above others |
+| Timeline → Edit | Change the first three durations and both dial colors while idle |
+| Close after session | Exit after the final sound finishes. Off by default |
 
-The finished executable is:
+Drag the title bar to move the window. In the editor, press Enter to apply or Escape to cancel.
 
-```text
-dist\Dab Timer.exe
-```
+## Timeline
 
-## Installer
+The one-second lead-in precedes the main countdown. The defaults preserve the original 90-second countdown and 30-second follow-up.
 
-Build the release installer after building the app:
+| Phase | Default duration | Alert at the end |
+| --- | ---: | --- |
+| Heat | 30 s | Ripple |
+| Cooling | 40 s | — |
+| Get ready | 20 s | Signal at countdown zero |
+| Drop dab | 10 s | — |
+| Dab time | 20 s | Ember on session completion |
 
-```powershell
-C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /target:winexe /platform:x64 /optimize+ /win32icon:"assets\app.ico" /out:"release\DabTimerSetup-1.2.exe" /resource:"dist\Dab Timer.exe,DabTimerInstaller.Payload.Dab Timer.exe" "src\DabTimerInstaller\Program.cs"
-```
+## Sounds
 
-The installer installs Dab Timer to:
+![Sound controls](docs/sounds.png)
 
-```text
-%LOCALAPPDATA%\Programs\Dab Timer
-```
+- Choose **Sounds**. Select the folder button on an alert to import a WAV or MP3. Use its dropdown to choose an existing sound or **Silent**. Use the play button to preview or stop it.
+- **Timer ended** plays when the main countdown reaches zero. **Session complete** plays after the last two phases.
+- Each import can be up to 16 MiB. Playback uses Windows media codecs and is capped at 30 seconds. A new cue replaces the previous one. Pause, reset and exit stop active playback.
+- Volume and mute affect only this app. Missing or unplayable custom sounds fall back to Signal with a visible message.
+- A local copy lives in `%APPDATA%\DabTimer\sounds-v2`. The original file can move. To remove an imported sound, switch its alerts to other sounds, close the app and remove its `custom-` file from that folder.
+- Settings are stored in `%APPDATA%\DabTimer\settings-v2.txt`. The first launch can read volume and colors from v1's `settings.txt` without modifying it. The old gradient now colors the dial. Uninstalling keeps settings and sounds.
 
-It also creates Start Menu and Desktop shortcuts and registers an uninstaller in
-Windows Apps & Features.
+## Build and verify
 
-Silent install and uninstall are available for testing:
+Run from the repository root in PowerShell on 64-bit Windows. The build uses the local .NET Framework compiler. No NuGet restore or separate .NET SDK is needed.
 
 ```powershell
-release\DabTimerSetup-1.2.exe /silent
-"%LOCALAPPDATA%\Programs\Dab Timer\Uninstall Dab Timer.exe" /uninstall /silent
+.\build.ps1 -Test
 ```
 
-For a GitHub Release, upload:
+The command compiles the app, runs timer, audio, settings and WPF integration tests, builds the installer, and verifies that its embedded app matches the executable byte for byte. The tests use isolated temporary directories, do not install the app, and do not play audible alerts. Set `DAB_TEST_IMAGES` to a directory to render the UI states during tests.
 
-```text
-release\DabTimerSetup-1.2.exe
-```
+Outputs are `bin\Dab Timer.exe` and `bin\DabTimerSetup-2.0.exe`. Copy verified outputs to the corresponding dist and release paths when preparing a version. Earlier versions remain in [release](release/).
 
-## Changelog
+### Implementation
 
-### 1.2
+- `TimerEngine.cs` samples elapsed time from a monotonic stopwatch. Delayed UI frames skip obsolete alerts and cannot accumulate countdown drift.
+- `Dashboard.xaml` and the Dashboard partial class implement the timer, keyboard shortcuts, timeline, sound controls and editor. `Dial.cs` draws the face when the palette changes. Only the progress arc and marker move on clock updates. The UI timer stops when idle, paused or complete.
+- `AudioService.cs` controls a single playback channel. Built-in filenames include the content digest to avoid stale caches. The three original notification effects were generated with Sound and converted to mono PCM for embedding.
+- `Settings.cs` validates saved values, migrates v1 preferences and writes replacements atomically.
+- `src/DabTimerInstaller` contains the per-user installer and uninstaller. Setup supports `/silent` and `/uninstall`.
 
-- When the countdown ends, the timer fades out and `DROP DAB` slides down into its place, scaling up to fill the screen.
-- `DAB TIME` crossfades in at the same takeover size afterwards.
-- Hid the disabled Start/Stop button during the takeover; Stop/reset restores the normal layout.
-- Updated installer metadata and release artifact for `1.2`.
-
-### 1.1
-
-- Replaced separate Start and Stop buttons with one centered toggle button.
-- Shifted the phase label, timer text, and main control downward for better visual centering.
-- Made Stop transition the phase label back to `DAB TIME` using the same smooth fade animation.
-- Updated installer metadata and release artifact for `1.1`.
-
-### 1.0.5
-
-- Added smooth crossfade animation when phase text changes.
-- Added eased gradient animation when color sliders or hex fields change.
-- Made timer reset cancel pending text animations cleanly.
-- Updated installer metadata and release artifact for `1.0.5`.
-
-### 1.0.4
-
-- Added a bottom-right speaker icon for sound controls.
-- Added a transparent vertical volume slider for timer sounds.
-- Set default sound volume to 30%.
-- Saved sound volume with the existing app preferences.
-- Changed default gradient colors to dark gray and blue.
-- Updated installer metadata and release artifact for `1.0.4`.
-
-### 1.0.3
-
-- Renamed timer phase labels to all-caps display text.
-- Changed `heating` to `HEAT`, `dropping dab` to `DROP DAB`, and `dabbing` to `DAB TIME`.
-- Added a `GET READY` phase at 20 seconds remaining.
-- Extended the post-finish flow to close at 2:00 total timer time.
-- Updated installer metadata and release artifact for `1.0.3`.
-
-### 1.0.2
-
-- Changed the borderless close control to a smaller top-right `X`.
-- Expanded the gradient settings panel and made the color sliders larger.
-- Replaced stock slider controls with transparent custom-drawn sliders.
-- Added hex color inputs that can be typed into or selected for copying.
-- Updated installer metadata and release artifact for `1.0.2`.
-
-### 1.0.1
-
-- Added a native Windows setup executable for GitHub Releases.
-- Installer copies the app into `%LOCALAPPDATA%\Programs\Dab Timer`.
-- Installer creates Start Menu and Desktop shortcuts.
-- Installer registers a Windows Apps & Features uninstaller.
-
-### 1.0
-
-- Ported the timer from a Python launcher script to a native Windows Forms app.
-- Removed batch-file launching and built a standalone `Dab Timer.exe`.
-- Embedded the WAV WRLD icon into the executable and app window.
-- Added a borderless window with custom close control and drag-to-move behavior.
-- Added a custom gradient background with persistent RGB color controls.
-- Added updated display typography and shadowed timer text.
-- Embedded timer audio cues into the executable.
+See the [1.2 README](https://github.com/slimeraps/Dab-Timer/blob/1.2/README.md) for the original build instructions and version history.
